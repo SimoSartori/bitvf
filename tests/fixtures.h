@@ -135,12 +135,12 @@ namespace fixtures {
 
     bitvf::Result run (const bitvf::DivergenceGrid* grid = nullptr) const
     {
-      return bitvf::findVoidsBox(tracers, displacement, valid, kMps, config, limits, ids, grid);
+      return bitvf::findVoidsBox(tracers, displacement, valid, kMps, config, limits, false, ids, grid);
     }
 
     bitvf::Result run (const bitvf::Config& c) const
     {
-      return bitvf::findVoidsBox(tracers, displacement, valid, kMps, c, limits, ids);
+      return bitvf::findVoidsBox(tracers, displacement, valid, kMps, c, limits, false, ids);
     }
   };
 

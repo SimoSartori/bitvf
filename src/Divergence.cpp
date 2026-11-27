@@ -29,6 +29,7 @@
  */
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <limits>
 #include <string>
@@ -66,6 +67,9 @@ namespace {
     const std::size_t n1 = grid.nCellsAxis[1];
     const std::size_t n2 = grid.nCellsAxis[2];
     const double inverse = 1. / grid.cellSize;
+    const bool periodic = grid.periodic;
+    double period[3];
+    for (std::size_t k = 0; k < 3; ++k) period[k] = grid.upper[k] - grid.lower[k];
 
     std::size_t outside = kNone;
     std::size_t noFace = kNone;
@@ -76,6 +80,9 @@ namespace {
 
       const double* x = &tracers[3*i];
       const std::int64_t c0 = bitvf::internal::box_cell(grid, x);
+      std::array<std::int64_t, 3> u0 = {0, 0, 0};
+      if (periodic)
+        for (std::size_t k = 0; k < 3; ++k) u0[k] = bitvf::internal::box_periodic_index(grid, k, x[k]);
       if (count) {
         result.cell[i] = c0;
 #pragma omp atomic
@@ -88,6 +95,14 @@ namespace {
 
         const double* d = &displacement[3*row];
         const double end[3] = {x[0] + d[0], x[1] + d[1], x[2] + d[2]};
+        std::array<std::int64_t, 3> u1 = {0, 0, 0};
+        if (periodic) {
+          if (!(std::abs(d[0]) <= period[0] && std::abs(d[1]) <= period[1] && std::abs(d[2]) <= period[2])) {
+            outside = std::min(outside, i * R + r);
+            continue;
+          }
+          for (std::size_t k = 0; k < 3; ++k) u1[k] = bitvf::internal::box_periodic_index(grid, k, end[k]);
+        }
         const std::int64_t c1 = bitvf::internal::box_cell(grid, end);
         if (c1 < 0) {
           outside = std::min(outside, i * R + r);
@@ -95,7 +110,7 @@ namespace {
         }
         if (count) result.used[i] = 1;
 
-        if (c1 == c0) {
+        if (periodic ? u1 == u0 : c1 == c0) {
           if (count) {
 #pragma omp atomic
             grid.nDisplacements[c0] += 2;
@@ -103,10 +118,13 @@ namespace {
           continue;
         }
 
-        for (const std::int64_t c : {c0, c1}) {
+        for (int e = 0; e < 2; ++e) {
+          const std::int64_t c = e == 0 ? c0 : c1;
           const std::size_t u = (std::size_t)c;
-          const bitvf::internal::BoxFace face =
-            bitvf::internal::box_face(grid, {u / (n1 * n2), (u / n2) % n1, u % n2}, x, d, c == c0);
+          const std::array<std::int64_t, 3> cell = periodic ? (e == 0 ? u0 : u1)
+            : std::array<std::int64_t, 3>{(std::int64_t)(u / (n1 * n2)), (std::int64_t)((u / n2) % n1),
+                                          (std::int64_t)(u % n2)};
+          const bitvf::internal::BoxFace face = bitvf::internal::box_face(grid, cell, x, d, e == 0);
           if (face.axis < 0) {
             noFace = std::min(noFace, i * R + r);
             continue;
@@ -145,14 +163,14 @@ int bitvf::internal::scale_exponent (const double B, const int L)
 
 
 bitvf::internal::BoxFace bitvf::internal::box_face (const DivergenceGrid& grid,
-                                                    const std::array<std::size_t, 3>& cell,
+                                                    const std::array<std::int64_t, 3>& cell,
                                                     const double* x, const double* d,
                                                     const bool start)
 {
   const std::array<double, 3>& lo = grid.lower;
   const double s = grid.cellSize;
 
-  for (std::size_t fac = 0; fac < 2; ++fac)
+  for (std::int64_t fac = 0; fac < 2; ++fac)
     for (int a = 0; a < 3; ++a) {
       if (!(std::abs(d[a]) > 1e-9)) continue;
       const int b = (a == 0) ? 1 : 0;
@@ -170,7 +188,7 @@ bitvf::internal::BoxFace bitvf::internal::box_face (const DivergenceGrid& grid,
   double bestT = 0., bestKey = 0.;
   for (int a = 0; a < 3; ++a) {
     if (d[a] == 0.) continue;
-    const std::size_t fac = ((d[a] > 0) == start) ? 1 : 0;
+    const std::int64_t fac = ((d[a] > 0) == start) ? 1 : 0;
     const double t = (lo[a] + s * (double)(cell[a] + fac) - x[a]) / d[a];
     const double key = -1. / d[a];
     const bool better = (best.axis < 0) ||
@@ -210,6 +228,11 @@ bitvf::internal::BoxDivergence bitvf::internal::box_divergence (const BoxSearch&
   std::vector<std::uint64_t> numerator(C, 0);
   const SweepErrors errors = sweep(search, grid, result, numerator, q, true);
 
+  if (errors.outside != kNone && grid.periodic)
+    throw Error("findVoidsBox: the valid displacement of object " + std::to_string(errors.outside / R) +
+                " (from 0) in realization " + std::to_string(errors.outside % R) + " (from 0) is longer than the "
+                "period of the periodic box along an axis; the tracers and the displacement do not come from one "
+                "periodic reconstruction in that box, whose displacements are minimum images");
   if (errors.outside != kNone)
     throw Error("findVoidsBox: the valid displacement of object " + std::to_string(errors.outside / R) +
                 " (from 0) in realization " + std::to_string(errors.outside % R) + " (from 0) ends outside every "
@@ -290,6 +313,32 @@ unsigned bitvf::internal::box_fill (DivergenceGrid& grid)
       const std::int64_t k = c % n2;
 
       value[e] = std::numeric_limits<double>::quiet_NaN();
+      if (grid.periodic) {
+        for (std::int64_t h = 1; h <= 2 && std::isnan(value[e]); ++h) {
+          const std::int64_t lo[3] = {-std::min(h, n0 / 2), -std::min(h, n1 / 2), -std::min(h, n2 / 2)};
+          const std::int64_t hi[3] = {std::min(h, (n0 - 1) / 2), std::min(h, (n1 - 1) / 2), std::min(h, (n2 - 1) / 2)};
+          double num = 0., den = 0.;
+          unsigned counterValues = 0;
+          for (std::int64_t di = lo[0]; di <= hi[0]; ++di)
+            for (std::int64_t dj = lo[1]; dj <= hi[1]; ++dj)
+              for (std::int64_t dk = lo[2]; dk <= hi[2]; ++dk) {
+                const std::int64_t ii = (i + di + n0) % n0;
+                const std::int64_t jj = (j + dj + n1) % n1;
+                const std::int64_t kk = (k + dk + n2) % n2;
+                const std::size_t cc = (std::size_t)((ii * n1 + jj) * n2 + kk);
+                if (std::isnan(grid.divergence[cc])) continue;
+                ++counterValues;
+                const double inv_d2 = 1. / ((double)(di * di + dj * dj + dk * dk) * s * s);
+                num += grid.divergence[cc] * inv_d2;
+                den += inv_d2;
+              }
+          if (!(den == 0 || counterValues < 3)) {
+            value[e] = num / den;
+            ++nFilled;
+          }
+        }
+        continue;
+      }
       for (std::int64_t h = 1; h <= 2 && std::isnan(value[e]); ++h) {
         double num = 0., den = 0.;
         unsigned counterValues = 0;

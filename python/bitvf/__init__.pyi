@@ -159,7 +159,10 @@ class Smoothing:
     not a sphere. When 3.5 sigma / s lies within 1e-9 relative of an integer,
     that integer is taken instead, so that a cell side rounded by one ulp
     gives the same cube. Below sigma = s / 3.5 the cube holds the cell alone.
-    In ``LengthUnit.MPS``, sigma is multiplied by the box mps.
+    In a periodic box the cube wraps around the faces: each cell enters
+    once, at its minimum-image offset (on an axis of n cells, from
+    -floor(n / 2) to floor((n - 1) / 2) cells), and no mean is cut at a
+    face. In ``LengthUnit.MPS``, sigma is multiplied by the box mps.
 
     Lightcone: the cells around are those whose centre lies closer than
     4 sigma, with the same weights. Masked cells (``DivergenceGrid.masked``)
@@ -431,8 +434,11 @@ class BasinCatalog:
     two cells, about 1.87 times their mean), when that value is strictly
     below its own; among equal smallest values, the neighbour with the
     lowest cell row. A cell with no strictly smaller neighbour is a seed. A
-    basin is the seed and every cell whose flow reaches it. In a box the
-    grid is not periodic: a cell on a face has fewer neighbours.
+    basin is the seed and every cell whose flow reaches it. In a box that is
+    not periodic a cell on a face of the grid has fewer neighbours; in a
+    periodic box the neighbours wrap around the faces, each neighbouring
+    cell counted once (on an axis of fewer than three cells, the cells on
+    both sides coincide).
 
     Read-only; every array has one row per basin.
     """
@@ -449,7 +455,9 @@ class BasinCatalog:
         divergence when sigma is 0) and s = -1
         for a void, +1 for an overdense basin (towards lower divergence in a
         void, higher in an overdense basin), and kept inside the seed
-        cell."""
+        cell. In a periodic box the neighbours wrap around the faces,
+        x_n - x0 is the minimum-image offset, and the centre is wrapped into
+        [lower, upper) of the box."""
     @property
     def centre_sky(self) -> NDArray[np.float64]:
         """Sky coordinates of the centre, lightcone only, shape (n_basins, 3):
@@ -500,7 +508,8 @@ class BasinCatalog:
         masked cell, or lies on the border: the first shell unless it is the
         central sphere, the last shell, the first and the last declination
         ring of a shell unless its edge is on a pole, and the first and the
-        last sector of a ring that is not a full circle."""
+        last sector of a ring that is not a full circle. A periodic box has
+        no boundary: always 0."""
     @property
     def contamination(self) -> NDArray[np.float64]:
         """Fraction of the basin's surface on the boundary, shape
@@ -509,7 +518,8 @@ class BasinCatalog:
         other basins; 1 for a basin that fills the grid. In a lightcone, the
         area its cells share with masked cells plus their area on the
         border, over that area plus the area they share with cells of other
-        basins; 0 when that sum is not positive."""
+        basins; 0 when that sum is not positive. Always 0 in a periodic
+        box."""
     @property
     def n_tracers(self) -> NDArray[np.uint64]:
         """Tracers starting in the cells of the core, the count behind
@@ -548,6 +558,16 @@ class DivergenceGrid:
     which is ``lower``, and its upper face up by S / 4, which is ``upper``.
     With limits the grid overhangs them.
 
+    Periodic box (``periodic``): the grid covers the box limits exactly,
+    without padding, ``lower`` and ``upper`` being the limits, each side an
+    integer multiple of the shortest, L. With s0 the requested side, L is
+    split into n = ceil(L / s0) cells, one more when L / n rounds above s0;
+    the cell side is L / n, the largest not above s0 that divides the
+    sides, and an axis of side m L has m n cells, so ``n_cells_axis`` may
+    differ on the three axes; ``cell_size_mps`` is ``cell_size / mps``. A
+    point lies in the cell of its position wrapped into the box, so a point
+    on an upper face lies in the first cell of that axis.
+
     Per-cell arrays have shape ``n_cells_axis`` (``centre``: plus 3), C
     order, so that ``a[i, j, k]`` is the cell (i, j, k); shape (0,) when not
     filled (every per-cell array of a ``box_grid`` grid). The lightcone
@@ -570,7 +590,8 @@ class DivergenceGrid:
     @property
     def cell_size(self) -> float:
         """The cell side, in coordinate units, ``cell_size_mps * mps``; it
-        defines the cells. After ``find_voids_box_from_field``, the
+        defines the cells. In a periodic box, the side described above.
+        After ``find_voids_box_from_field``, the
         spacing of the centres inferred along the axis with the most nodes.
         NaN in a lightcone."""
     @property
@@ -581,12 +602,19 @@ class DivergenceGrid:
     def upper(self) -> tuple[float, float, float]:
         """The x, y, z of the upper face of the padded box as placed, in
         coordinate units. Defines the cells. It lies below the last cell face,
-        lower + n_cells_axis * cell_size; it is stored as built."""
+        lower + n_cells_axis * cell_size; it is stored as built. In a
+        periodic box, the upper box limits."""
     @property
     def n_cells_axis(self) -> tuple[int, int, int]:
         """The cells along x, y, z, (nx, ny, nz), which defines the cells; equal on
-        the three axes but after ``find_voids_box_from_field``, where they
-        may differ."""
+        the three axes but in a periodic box and after
+        ``find_voids_box_from_field``, where they may differ."""
+    @property
+    def periodic(self) -> bool:
+        """Whether the grid covers a periodic box exactly (keyword PERIODIC
+        of a divergence file); it defines the cells. A search reusing the
+        grid must have the same periodicity. False in a lightcone and after
+        ``find_voids_box_from_field``."""
     @property
     def limits(self) -> Optional[otswap.BoxLimits]:
         """The box limits of the search that filled the grid; None without
@@ -752,8 +780,9 @@ class TracerAssignment:
     @property
     def distance(self) -> NDArray[np.float64]:
         """Distance from the centre of the tracer's basin, its void or its
-        overdense basin, in coordinate units; NaN for a tracer in no basin
-        (not read by the search)."""
+        overdense basin, in coordinate units, of the minimum image in a
+        periodic box; NaN for a tracer in no basin (not read by the
+        search)."""
     @property
     def in_mask(self) -> NDArray[np.bool_]:
         """False when the tracer falls on an unobserved pixel of the mask.
@@ -933,6 +962,12 @@ class Result:
         or the grid's for ``find_voids_box_from_divergence``; the tracers
         outside them were skipped. None without limits."""
     @property
+    def periodic(self) -> bool:
+        """Whether the search ran in a periodic box, on ``limits`` (the
+        ``periodic`` of ``find_voids_box``, ``otswap.Result.periodic``, or a
+        periodic grid's); the files record it (keyword PERIODIC). False in a
+        lightcone and in a field result."""
+    @property
     def mps(self) -> float:
         """The mean particle separation the search used, in coordinate
         units: the one given, the reconstruction's, or a reused grid's. NaN
@@ -1052,7 +1087,7 @@ class BitVFResult:
 
 def find_voids_box(tracers: Union[ArrayLike, otswap.Result], displacement: Optional[ArrayLike] = None,
                    valid: Optional[ArrayLike] = None, *, mps: Optional[float] = None, box: Optional[Box] = None,
-                   config: Config = Config(), ids: Optional[ArrayLike] = None,
+                   periodic: Optional[bool] = None, config: Config = Config(), ids: Optional[ArrayLike] = None,
                    grid: Optional[DivergenceGrid] = None) -> Result:
     """Find voids and overdense basins in a box.
 
@@ -1064,11 +1099,14 @@ def find_voids_box(tracers: Union[ArrayLike, otswap.Result], displacement: Optio
     Two forms. With arrays, ``tracers`` and ``displacement`` are required,
     and so is ``mps``. With an ``otswap.Result`` of
     ``otswap.reconstruct_box`` as the first argument, the tracers,
-    displacements, validity, mps, box and ids are read from it, and none of
-    ``displacement``, ``valid``, ``mps``, ``box`` and ``ids`` may be given:
-    the grid is built on ``otswap.Result.box``, and the tracers flagged in
-    ``otswap.Result.outside_box`` are skipped. Given the same arrays and
-    ``otswap.Result.box`` as ``box``, both forms give the same result.
+    displacements, validity, mps, box, periodicity and ids are read from
+    it, and none of ``displacement``, ``valid``, ``mps``, ``box``,
+    ``periodic`` and ``ids`` may be given: the grid is built on
+    ``otswap.Result.box``, periodic when ``otswap.Result.periodic`` is, and
+    the tracers flagged in ``otswap.Result.outside_box`` are skipped. Given
+    the same arrays, ``otswap.Result.box`` as ``box`` and
+    ``otswap.Result.periodic`` as ``periodic``, both forms give the same
+    result.
 
     The ``otswap.Result`` may be the mean of a reconstruction, read from a
     mean displacement file by ``otswap.io.read_displacement_mean`` (one
@@ -1104,6 +1142,22 @@ def find_voids_box(tracers: Union[ArrayLike, otswap.Result], displacement: Optio
         outside the grid is an error. If omitted, the grid covers the
         tracers and the endpoints of their valid displacements in every
         realization, so that displacements from any source can be searched.
+    periodic : bool, optional
+        Whether the box is periodic, for the displacements of a periodic
+        reconstruction (``otswap.reconstruct_box`` with ``periodic``);
+        None or False for a box that is not. It requires ``box``, each side
+        an integer multiple of the shortest within a relative 1e-12, as
+        otswap requires. The grid covers the box exactly
+        (``DivergenceGrid``), and everything that stops at the faces of a
+        box that is not periodic wraps around them: the flow of the
+        watershed, the fill, the smoothing, the centres and the tracers
+        counted around them. A displacement is taken as given, a minimum
+        image as otswap computes it: the segment from the tracer to tracer
+        plus displacement crosses the faces of its start cell and of its
+        end cell, the cell of its end wrapped into the box, so no valid
+        displacement ends outside the grid. ``BasinCatalog.edge_flag`` and
+        ``contamination`` are 0. The tracers outside the box are skipped as
+        without ``periodic``.
     config : Config, optional
         The parameters of the search.
     ids : array_like of int, shape (N,), optional
@@ -1133,10 +1187,13 @@ def find_voids_box(tracers: Union[ArrayLike, otswap.Result], displacement: Optio
         a displacement read is not finite, if ``ids`` is not one integer per
         tracer or holds a value twice; if ``displacement`` or ``mps`` is left
         out with arrays, or one of ``displacement``, ``valid``, ``mps``,
-        ``box`` and ``ids`` is given with a reconstruction.
+        ``box``, ``periodic`` and ``ids`` is given with a reconstruction; if
+        ``periodic`` is not True, False or None.
     Error
         If ``mps`` is not finite and positive; if a bound of ``box`` is not
-        finite or a lower bound is not below the upper one.
+        finite or a lower bound is not below the upper one; with
+        ``periodic``, if ``box`` is missing or a side is not an integer
+        multiple of the shortest.
     Error
         On ``config``: if ``smoothing.sigma`` is not finite and
         non-negative, or is positive but, in coordinate units, below about
@@ -1146,7 +1203,8 @@ def find_voids_box(tracers: Union[ArrayLike, otswap.Result], displacement: Optio
     Error
         On ``grid``: if it is not a box grid, or a field that defines the
         cells is inconsistent; if ``mps`` differs from ``grid.mps``, bit for
-        bit.
+        bit; if its periodicity differs from the search's; if a periodic
+        grid's ``lower`` and ``upper`` differ from the box of the search.
     Error
         On the reconstruction: if it is not a box result, or is malformed:
         no objects, ``n_realizations`` or ``n_realizations_mean`` 0, a mean
@@ -1335,13 +1393,15 @@ def find_voids_box_from_field(centres: ArrayLike, values: ArrayLike, *, config: 
 
 
 def box_grid(reconstruction: Optional[otswap.Result] = None, *, box: Optional[Box] = None,
-             mps: Optional[float] = None, cell_size: Optional[float] = None) -> DivergenceGrid:
+             mps: Optional[float] = None, cell_size: Optional[float] = None,
+             periodic: Optional[bool] = None) -> DivergenceGrid:
     """The grid ``find_voids_box`` builds, bit for bit, so that several
     searches can share it.
 
     Two forms: ``box_grid(box=..., mps=..., cell_size=...)``, all three
     required, the grid built on box limits; or ``box_grid(reconstruction)``,
-    the grid built on ``otswap.Result.box`` with ``otswap.Result.mps``.
+    the grid built on ``otswap.Result.box`` with ``otswap.Result.mps``,
+    periodic when ``otswap.Result.periodic`` is.
 
     Only the fields that define the cells are set: ``geometry``, ``lower``,
     ``upper``, ``n_cells_axis``, ``n_cells``, ``cell_size``,
@@ -1363,6 +1423,12 @@ def box_grid(reconstruction: Optional[otswap.Result] = None, *, box: Optional[Bo
         The cell side in units of mps, as ``Config.divergence_cell_size``;
         finite and positive. With ``reconstruction``, if omitted, the
         default for its realizations, min(1, (20 / n_realizations)^(1/3)).
+        In a periodic box, the largest side not above it that divides the
+        sides is used.
+    periodic : bool, optional
+        Whether ``box`` is periodic, as the ``periodic`` of
+        ``find_voids_box``: the grid then covers it exactly. Not with
+        ``reconstruction``.
 
     Returns
     -------
@@ -1372,11 +1438,12 @@ def box_grid(reconstruction: Optional[otswap.Result] = None, *, box: Optional[Bo
     ------
     Error
         If neither a reconstruction nor all of ``box``, ``mps`` and
-        ``cell_size`` are given, or ``box`` or ``mps`` is given with a
-        reconstruction.
+        ``cell_size`` are given, or ``box``, ``mps`` or ``periodic`` is
+        given with a reconstruction.
     Error
         If a bound of ``box`` is not finite or a lower bound is not below the
-        upper one; if ``mps`` or ``cell_size`` is not finite and positive; if
+        upper one; with ``periodic``, if a side of ``box`` is not an integer
+        multiple of the shortest; if ``mps`` or ``cell_size`` is not finite and positive; if
         the grid would hold more cells than an int64 index can address.
     Error
         If the reconstruction is not a box result, has no realization, its

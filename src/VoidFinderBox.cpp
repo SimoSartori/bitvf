@@ -162,6 +162,7 @@ namespace {
     result.ids = *search.ids;
     result.outsideGrid = search.outsideGrid;
     result.limits = search.limits;
+    result.periodic = search.periodic;
     result.mps = search.mps;
     result.counts = search.counts;
     result.counts.tracersUsed = div.nUsed;
@@ -210,8 +211,8 @@ namespace {
       const double cellSizeMps = config.divergenceCellSize
         ? *config.divergenceCellSize
         : std::min(1., otswap::maths::cbrt(20. / search.nRealizations));
-      result.config.divergenceCellSize = cellSizeMps;
       cells = bitvf::internal::box_grid(search, cellSizeMps);
+      result.config.divergenceCellSize = cells.cellSizeMps;
     }
     else {
       result.config.divergenceCellSize = grid->cellSizeMps;
@@ -223,6 +224,7 @@ namespace {
       cells.upper = grid->upper;
       cells.nCellsAxis = grid->nCellsAxis;
       cells.nCells = grid->nCells;
+      cells.periodic = grid->periodic;
     }
     cells.limits = search.limits;
     cells.nRealizations = search.nRealizations;
@@ -235,6 +237,7 @@ namespace {
           << (grid != nullptr ? "reused" : config.divergenceCellSize ? "given" : "default") << ") on ";
       bitvf::internal::Report::box(out, cells.lower, cells.upper);
       out << " (" << (grid != nullptr ? "the reused grid" : boxSource) << ")";
+      if (cells.periodic) out << ", periodic";
       report.step(out);
     }
 
@@ -261,12 +264,13 @@ bitvf::Result bitvf::findVoidsBox (const std::vector<double>& tracers,
                                    const double mps,
                                    const Config& config,
                                    const std::optional<otswap::BoxLimits>& limits,
+                                   const bool periodic,
                                    const std::vector<std::int64_t>& ids,
                                    const DivergenceGrid* grid)
 {
   internal::Report report(config.verbosity, config.log);
   const internal::BoxSearch search =
-    internal::check_box(tracers, displacement, valid, mps, config, limits, ids, grid);
+    internal::check_box(tracers, displacement, valid, mps, config, limits, periodic, ids, grid);
   report_selection(report, search, grid != nullptr ? "the reused grid" : nullptr);
   report_checked(report, search, "given");
 
@@ -334,6 +338,7 @@ bitvf::Result bitvf::findVoidsBoxFromDivergence (const DivergenceGrid& divergenc
     grid << " of side " << divergence.cellSize << " in coordinate units (" << divergence.cellSizeMps
          << " mps, from the divergence) on ";
     internal::Report::box(grid, divergence.lower, divergence.upper);
+    if (divergence.periodic) grid << ", periodic";
     if (divergence.nRealizations > 0) {
       grid << ", from " << divergence.nRealizations
            << (divergence.nRealizations == 1 ? " realization" : " realizations");
@@ -357,6 +362,7 @@ bitvf::Result bitvf::findVoidsBoxFromDivergence (const DivergenceGrid& divergenc
   cells.upper = divergence.upper;
   cells.nCellsAxis = divergence.nCellsAxis;
   cells.nCells = divergence.nCells;
+  cells.periodic = divergence.periodic;
   cells.limits = divergence.limits;
   cells.nRealizations = divergence.nRealizations;
   cells.nRealizationsMean = divergence.nRealizationsMean;

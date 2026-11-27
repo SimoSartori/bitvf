@@ -62,7 +62,8 @@
  *    (Counts::randoms); MASKNSID, Result::maskNside;
  *  - a box: BOXLIM = 1, then BOXXLO, BOXXHI, BOXYLO, BOXYHI, BOXZLO,
  *    BOXZHI, the box limits of the search in coordinate units, when
- *    Result::limits is set.
+ *    Result::limits is set; PERIODIC = 1 when the box is periodic
+ *    (Result::periodic), omitted otherwise.
  *
  *  A number is written as the shortest decimal of at most 17 significant
  *  digits that reads back as the same double, an integer as an integer;
@@ -144,7 +145,8 @@ namespace bitvf::io {
    *    Config::nRealizationsMean 0, a column of the catalogue not of
    *    nBasins entries (centre 3 * nBasins; centreSky 3 * nBasins in a
    *    lightcone, empty in a box), in a lightcone maskNside outside
-   *    [1, 536870912], a column
+   *    [1, 536870912], periodic set outside a box result with box
+   *    limits, a column
    *    of the other kind of result not empty (fieldCentre, or deltaAv,
    *    delta2Mps and nTracers in a field result), a count above the
    *    largest 64-bit integer;
@@ -241,7 +243,8 @@ namespace bitvf::io {
    *    cellSizeMps or limits of the grid different from Result::mps,
    *    Config::divergenceCellSize or Result::limits, bit for bit; its
    *    nRealizations or nRealizationsMean different from
-   *    Result::nRealizations or Config::nRealizationsMean;
+   *    Result::nRealizations or Config::nRealizationsMean; its periodic
+   *    different from Result::periodic;
    *  - if the file cannot be written, as writeVoids.
    */
   void writeDivergence (const std::string& file, const Result& result);
@@ -312,8 +315,8 @@ namespace bitvf::io {
    *  - if it has no PRODUCT keyword, its PRODUCT is not divergence, or
    *    GEOMETRY is not box or lightcone; if a keyword of the other
    *    geometry is present (the box's MPS, CELLSIDE, LOWER*, UPPER*, NCELL*,
-   *    BOXLIM, BOX*; the lightcone's DISTMIN, DISTMAX, RAMIN, RAMAX, DECMIN,
-   *    DECMAX);
+   *    BOXLIM, BOX*, PERIODIC; the lightcone's DISTMIN, DISTMAX, RAMIN,
+   *    RAMAX, DECMIN, DECMAX);
    *  - lightcone: if the profile part is missing, "the mps profile part is
    *    missing", or its PRODUCT is not divergence mps profile; if its
    *    header holds DISTMIN (a profile in distance, then read from the
@@ -323,7 +326,8 @@ namespace bitvf::io {
    *  - if a keyword of the grid record is missing, not a number, or not a
    *    whole number in range; if NREC or NRECMEAN is 0; if BOXLIM holds
    *    anything but 1, or BOXLIM and the six box keywords do not come
-   *    together;
+   *    together; if PERIODIC holds anything but 1, or comes without box
+   *    limits equal to LOWER* and UPPER* (DivergenceGrid::periodic);
    *  - if the rows are not NCELLS, index is not 0 to NCELLS - 1 in order,
    *    a count is negative, a basin index is below -1, or (lightcone) masked
    *    is not 0 or 1: the message

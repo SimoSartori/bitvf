@@ -158,7 +158,8 @@ int main ()
 
   const std::vector<std::pair<std::string, std::function<void (otswap::Verbosity, std::ostream*)>>> calls = {
     {"findVoidsBox, arrays", [&] (otswap::Verbosity v, std::ostream* log) {
-      findVoidsBox(in.tracers, in.displacement, in.valid, Translated::kMps, with(in.config, v, log), in.limits, in.ids);
+      findVoidsBox(in.tracers, in.displacement, in.valid, Translated::kMps, with(in.config, v, log), in.limits, false,
+                   in.ids);
     }},
     {"findVoidsBox, reconstruction", [&] (otswap::Verbosity v, std::ostream* log) {
       findVoidsBox(rec, with(in.config, v, log));
@@ -189,16 +190,16 @@ int main ()
           "arrays, with limits");
 
     const Result open = findVoidsBox(in.tracers, in.displacement, in.valid, Translated::kMps, in.config,
-                                     std::nullopt, in.ids);
+                                     std::nullopt, false, in.ids);
     check(written([&] (std::ostream* log) {
             findVoidsBox(in.tracers, in.displacement, in.valid, Translated::kMps,
-                         with(in.config, otswap::Verbosity::Normal, log), std::nullopt, in.ids);
+                         with(in.config, otswap::Verbosity::Normal, log), std::nullopt, false, in.ids);
           }) == "bitvf: findVoidsBox: " + basins(open) + " from 3004 tracers in T s; 0 without a valid displacement\n",
           "arrays, without limits: the call line alone");
 
     check(written([&] (std::ostream* log) {
             findVoidsBox(in.tracers, in.displacement, in.valid, Translated::kMps,
-                         with(in.config, otswap::Verbosity::Normal, log), in.limits, in.ids, &d);
+                         with(in.config, otswap::Verbosity::Normal, log), in.limits, false, in.ids, &d);
           }) == boxLine + "bitvf: kept 3000 of 3000 tracers: 0 outside the reused grid\n" + call,
           "arrays, with a reused grid: the grid line also with 0 outside");
 
@@ -288,7 +289,7 @@ int main ()
     plain.divergenceCellSize = 1.;
     const std::string t = written([&] (std::ostream* log) {
       findVoidsBox(in.tracers, in.displacement, in.valid, Translated::kMps,
-                   with(plain, otswap::Verbosity::Detailed, log), std::nullopt, in.ids);
+                   with(plain, otswap::Verbosity::Detailed, log), std::nullopt, false, in.ids);
     });
     check(t.find("mps, given) on ") != std::string::npos &&
           t.find(" (the tracers and their displacement endpoints) in T s\n") != std::string::npos &&
@@ -370,12 +371,13 @@ int main ()
     for (std::size_t i = 0; i < 5; ++i)
       for (std::size_t s = 0; s < 2; ++s) valid[s * (Translated::kN + Translated::kOutside) + 100 * i] = 0;
     valid[7] = 0;
-    const Result w = findVoidsBox(in.tracers, in.displacement, valid, Translated::kMps, in.config, in.limits, in.ids);
+    const Result w = findVoidsBox(in.tracers, in.displacement, valid, Translated::kMps, in.config, in.limits, false,
+                                  in.ids);
     const std::size_t read = w.counts.tracers - w.counts.tracersOutsideBox - w.counts.tracersOutsideGrid;
     check(read - w.counts.tracersUsed == 5, "5 tracers with every realization invalid; one with one left is used");
     const std::string t = written([&] (std::ostream* log) {
       findVoidsBox(in.tracers, in.displacement, valid, Translated::kMps,
-                   with(in.config, otswap::Verbosity::Normal, log), in.limits, in.ids);
+                   with(in.config, otswap::Verbosity::Normal, log), in.limits, false, in.ids);
     });
     check(t.find("from 3004 tracers in T s; 5 without a valid displacement\n") != std::string::npos,
           "the call line counts 5");
@@ -387,7 +389,7 @@ int main ()
     bool threw = false;
     const std::string t = written([&] (std::ostream* log) {
       findVoidsBox(in.tracers, in.displacement, in.valid, -1., with(in.config, otswap::Verbosity::Detailed, log),
-                   in.limits, in.ids);
+                   in.limits, false, in.ids);
     }, &threw);
     check(threw && t.empty(), "check error, Detailed: nothing");
 

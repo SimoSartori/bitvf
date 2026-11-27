@@ -125,7 +125,7 @@ namespace {
           if (std::isnan(d[i][r][0])) valid[r * N + i] = 0;
         }
       }
-      return internal::check_box(tracers, displacement, valid, 1., config, std::nullopt, ids,
+      return internal::check_box(tracers, displacement, valid, 1., config, std::nullopt, false, ids,
                                  &grid);
     }
 
@@ -227,7 +227,7 @@ namespace {
     std::uint64_t hash (const double cellSizeMps, unsigned& passes) const
     {
       const internal::BoxSearch s = internal::check_box(tracers, displacement, valid, 4., config,
-                                                        limits, ids, nullptr);
+                                                        limits, false, ids, nullptr);
       DivergenceGrid g = internal::box_grid(s, cellSizeMps);
       const internal::BoxDivergence b = internal::box_divergence(s, g);
       passes = b.fillPasses;

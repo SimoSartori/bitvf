@@ -43,6 +43,46 @@
 
 bitvf::DivergenceGrid bitvf::internal::box_grid (const BoxSearch& search, const double cellSizeMps)
 {
+  if (search.periodic) {
+    const otswap::BoxLimits& box = *search.box;
+    const double requested = cellSizeMps * search.mps;
+    double side[3];
+    for (std::size_t k = 0; k < 3; ++k) side[k] = box.upper[k] - box.lower[k];
+    const double shortest = std::min(side[0], std::min(side[1], side[2]));
+
+    const auto too_many = [] (const double count) {
+      return Error("the grid would need " + std::to_string(count) + " cells along an axis, more than the " +
+                   std::to_string(kMaxCellsAxis) + " an int64 cell index can address; increase the divergence "
+                   "cell size");
+    };
+    double n = std::ceil(shortest / requested);
+    if (!(n >= 1.)) n = 1.;
+    if (!(n <= (double)kMaxCellsAxis)) throw too_many(n);
+    double cell = shortest / n;
+    if (cell > requested) {
+      n += 1.;
+      if (!(n <= (double)kMaxCellsAxis)) throw too_many(n);
+      cell = shortest / n;
+    }
+
+    DivergenceGrid grid;
+    grid.geometry = otswap::Geometry::Box;
+    grid.periodic = true;
+    grid.mps = search.mps;
+    grid.cellSize = cell;
+    grid.cellSizeMps = cell / search.mps;
+    grid.lower = box.lower;
+    grid.upper = box.upper;
+    grid.nCells = 1;
+    for (std::size_t k = 0; k < 3; ++k) {
+      const double count = std::nearbyint(side[k] / shortest) * n;
+      if (!(count <= (double)kMaxCellsAxis)) throw too_many(count);
+      grid.nCellsAxis[k] = (std::size_t)count;
+      grid.nCells *= grid.nCellsAxis[k];
+    }
+    return grid;
+  }
+
   std::array<double, 3> lo, hi;
 
   if (search.box) {
@@ -112,8 +152,28 @@ bitvf::DivergenceGrid bitvf::internal::box_grid (const BoxSearch& search, const 
 // ============================================================================
 
 
+std::int64_t bitvf::internal::box_periodic_index (const DivergenceGrid& grid, const std::size_t k, const double x)
+{
+  return (std::int64_t)std::floor((x - grid.lower[k]) * (1. / grid.cellSize));
+}
+
+
+// ============================================================================
+
+
 std::int64_t bitvf::internal::box_cell (const DivergenceGrid& grid, const double* x)
 {
+  if (grid.periodic) {
+    std::int64_t row = 0;
+    for (std::size_t k = 0; k < 3; ++k) {
+      const std::int64_t n = (std::int64_t)grid.nCellsAxis[k];
+      std::int64_t i = box_periodic_index(grid, k, x[k]) % n;
+      if (i < 0) i += n;
+      row = row * n + i;
+    }
+    return row;
+  }
+
   const double inverse = 1. / grid.cellSize;
 
   std::int64_t row = 0;
@@ -151,9 +211,10 @@ void bitvf::internal::box_centres (DivergenceGrid& grid)
 
 
 bitvf::DivergenceGrid bitvf::boxGrid (const otswap::BoxLimits& box, const double mps,
-                                      const double divergenceCellSize)
+                                      const double divergenceCellSize, const bool periodic)
 {
   internal::check_limits(box, "the box limits");
+  if (periodic) internal::check_periodic_box(box, "the box limits");
 
   if (!std::isfinite(mps) || mps <= 0.)
     throw Error("the mean particle separation is " + std::to_string(mps) +
@@ -165,6 +226,7 @@ bitvf::DivergenceGrid bitvf::boxGrid (const otswap::BoxLimits& box, const double
 
   internal::BoxSearch search;
   search.box = box;
+  search.periodic = periodic;
   search.mps = mps;
   return internal::box_grid(search, divergenceCellSize);
 }
@@ -185,6 +247,7 @@ bitvf::DivergenceGrid bitvf::boxGrid (const otswap::Result& reconstruction,
     throw Error("boxGrid: the reconstruction is malformed: it holds no realizations");
 
   internal::check_reconstruction_box(rec, "boxGrid");
+  if (rec.periodic) internal::check_periodic_box(*rec.box, "the reconstruction's box", "boxGrid");
 
   if (!std::isfinite(rec.mps) || rec.mps <= 0.)
     throw Error("boxGrid: the reconstruction's mps is " + std::to_string(rec.mps) +
@@ -200,6 +263,7 @@ bitvf::DivergenceGrid bitvf::boxGrid (const otswap::Result& reconstruction,
 
   internal::BoxSearch search;
   search.box = *rec.box;
+  search.periodic = rec.periodic;
   search.mps = rec.mps;
   return internal::box_grid(search, cellSizeMps);
 }

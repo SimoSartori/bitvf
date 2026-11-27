@@ -84,6 +84,15 @@ namespace {
     return sigmaLength;
   }
 
+  /// A box as [x0, x1] x [y0, y1] x [z0, z1], each bound to 17 digits.
+  std::string box_text (const std::array<double, 3>& lower, const std::array<double, 3>& upper)
+  {
+    std::string text;
+    for (std::size_t k = 0; k < 3; ++k)
+      text += (k > 0 ? " x [" : "[") + exact(lower[k]) + ", " + exact(upper[k]) + "]";
+    return text;
+  }
+
   /**
    *  @brief With a grid, flag and count the tracers inside the limits but
    *  outside every cell; then check the number of tracers read.
@@ -128,7 +137,17 @@ namespace {
                    const bool mpsMustMatch, const std::string& fn, const bool fromResult)
   {
     bitvf::internal::check_config(config, grid != nullptr);
-    if (grid != nullptr) bitvf::internal::check_box_grid(*grid, search.mps, mpsMustMatch, fn);
+    if (grid != nullptr) {
+      bitvf::internal::check_box_grid(*grid, search.mps, mpsMustMatch, fn);
+      if (grid->periodic != search.periodic)
+        throw bitvf::Error(fn + (grid->periodic ? ": the grid to reuse is periodic, but the search is not"
+                                                : ": the grid to reuse is not periodic, but the search is") +
+                           "; a grid is reused only by a search of the same periodicity");
+      if (grid->periodic && (grid->lower != search.box->lower || grid->upper != search.box->upper))
+        throw bitvf::Error(fn + ": the periodic grid to reuse covers " + box_text(grid->lower, grid->upper) +
+                           ", but the box of the search is " + box_text(search.box->lower, search.box->upper) +
+                           "; a periodic grid is reused only on its own box");
+    }
 
     search.sigmaLength = sigma_length(config.smoothing, search.mps);
 
@@ -263,6 +282,26 @@ void bitvf::internal::check_ids (const std::vector<std::int64_t>& ids, const std
 // ============================================================================
 
 
+void bitvf::internal::check_periodic_box (const otswap::BoxLimits& limits, const std::string& name,
+                                          const std::string& fn)
+{
+  double side[3];
+  for (std::size_t k = 0; k < 3; ++k) side[k] = limits.upper[k] - limits.lower[k];
+  const double shortest = std::min(side[0], std::min(side[1], side[2]));
+
+  for (std::size_t k = 0; k < 3; ++k) {
+    const double ratio = std::nearbyint(side[k] / shortest);
+    if (!(shortest > 0.) || !(ratio >= 1.) || !(std::abs(side[k] - ratio * shortest) <= 1.e-12 * side[k]))
+      throw Error((fn.empty() ? "" : fn + ": ") + name + " have sides " + exact(side[0]) + ", " + exact(side[1]) +
+                  ", " + exact(side[2]) + "; the side on axis " + kAxes[k] + " is not an integer multiple of the "
+                  "shortest one, which every side of a periodic box must be");
+  }
+}
+
+
+// ============================================================================
+
+
 void bitvf::internal::check_reconstruction_box (const otswap::Result& rec, const std::string& fn)
 {
   const std::string malformed = fn + ": the reconstruction is malformed: ";
@@ -363,6 +402,7 @@ bitvf::internal::BoxSearch bitvf::internal::check_box (const std::vector<double>
                                                        const double mps,
                                                        const Config& config,
                                                        const std::optional<otswap::BoxLimits>& limits,
+                                                       const bool periodic,
                                                        const std::vector<std::int64_t>& ids,
                                                        const DivergenceGrid* grid)
 {
@@ -376,6 +416,9 @@ bitvf::internal::BoxSearch bitvf::internal::check_box (const std::vector<double>
                 " in coordinate units; it must be finite and positive");
 
   if (limits) check_limits(*limits, "the box limits", "");
+  if (periodic && !limits)
+    throw Error("a periodic box needs its limits; give them");
+  if (periodic) check_periodic_box(*limits, "the box limits");
 
   check_ids(ids, N, fn, false);
 
@@ -389,6 +432,7 @@ bitvf::internal::BoxSearch bitvf::internal::check_box (const std::vector<double>
   search.mps = mps;
   search.box = limits;
   search.limits = limits;
+  search.periodic = periodic;
   search.counts.tracers = N;
 
   search.inBox.assign(N, 1);
@@ -463,6 +507,8 @@ bitvf::internal::BoxSearch bitvf::internal::check_box (const otswap::Result& rec
 
   check_reconstruction_box(rec, fn);
   const otswap::BoxLimits& box = *rec.box;
+  if (rec.periodic) check_periodic_box(box, "the reconstruction's box", fn);
+  search.periodic = rec.periodic;
 
   for (std::size_t i = 0; i < N; ++i)
     if (search.inBox[i]) {
@@ -543,16 +589,41 @@ void bitvf::internal::check_box_grid (const DivergenceGrid& grid, const double m
                   "; the lower bound must be below the upper one");
   }
 
-  const std::size_t n = grid.nCellsAxis[0];
-  if (n == 0 || grid.nCellsAxis[1] != n || grid.nCellsAxis[2] != n)
-    throw Error(bad + "has " + std::to_string(grid.nCellsAxis[0]) + ", " +
-                std::to_string(grid.nCellsAxis[1]) + " and " + std::to_string(grid.nCellsAxis[2]) +
-                " cells along x, y and z; the three counts must be equal and positive");
+  if (grid.periodic) {
+    otswap::BoxLimits box;
+    box.lower = grid.lower;
+    box.upper = grid.upper;
+    check_periodic_box(box, bad + "is periodic, but its box lower to upper");
+    std::size_t cells = 1;
+    for (std::size_t k = 0; k < 3; ++k) {
+      const std::size_t count = grid.nCellsAxis[k];
+      if (count == 0 || count > kMaxCellsAxis)
+        throw Error(bad + "has " + std::to_string(count) + " cells along " + kAxes[k] +
+                    "; each count must be positive and at most " + std::to_string(kMaxCellsAxis));
+      const double side = grid.upper[k] - grid.lower[k];
+      if (!(std::abs((double)count * grid.cellSize - side) <= 1e-9 * side))
+        throw Error(bad + "is periodic, but its " + std::to_string(count) + " cells of side " + exact(grid.cellSize) +
+                    " along " + kAxes[k] + " do not span the box side " + exact(side) +
+                    " within 1e-9 relative");
+      cells *= count;
+    }
+    if (grid.nCells != cells)
+      throw Error(bad + "has " + std::to_string(grid.nCells) + " cells for (" + std::to_string(grid.nCellsAxis[0]) +
+                  ", " + std::to_string(grid.nCellsAxis[1]) + ", " + std::to_string(grid.nCellsAxis[2]) +
+                  ") along the axes; it must have their product");
+  }
+  else {
+    const std::size_t n = grid.nCellsAxis[0];
+    if (n == 0 || grid.nCellsAxis[1] != n || grid.nCellsAxis[2] != n)
+      throw Error(bad + "has " + std::to_string(grid.nCellsAxis[0]) + ", " +
+                  std::to_string(grid.nCellsAxis[1]) + " and " + std::to_string(grid.nCellsAxis[2]) +
+                  " cells along x, y and z; the three counts must be equal and positive");
 
-  if (n > kMaxCellsAxis || grid.nCells != n * n * n)
-    throw Error(bad + "has " + std::to_string(grid.nCells) + " cells for " + std::to_string(n) +
-                " along each axis; it must have their cube, and at most " +
-                std::to_string(kMaxCellsAxis) + " along each axis");
+    if (n > kMaxCellsAxis || grid.nCells != n * n * n)
+      throw Error(bad + "has " + std::to_string(grid.nCells) + " cells for " + std::to_string(n) +
+                  " along each axis; it must have their cube, and at most " +
+                  std::to_string(kMaxCellsAxis) + " along each axis");
+  }
 
   if (!std::isfinite(grid.mps) || grid.mps <= 0.)
     throw Error(bad + "has an mps of " + std::to_string(grid.mps) +
@@ -562,7 +633,11 @@ void bitvf::internal::check_box_grid (const DivergenceGrid& grid, const double m
     throw Error(bad + "has a cell size of " + std::to_string(grid.cellSizeMps) +
                 " mps (cellSizeMps); it must be finite and positive");
 
-  if (grid.cellSize != grid.cellSizeMps * grid.mps)
+  if (grid.periodic && grid.cellSizeMps != grid.cellSize / grid.mps)
+    throw Error(bad + "is periodic with a cell side of " + exact(grid.cellSize) +
+                " in coordinate units, but cellSizeMps is " + exact(grid.cellSizeMps) + " and cellSize / mps " +
+                exact(grid.cellSize / grid.mps) + "; they must be equal");
+  if (!grid.periodic && grid.cellSize != grid.cellSizeMps * grid.mps)
     throw Error(bad + "has a cell side of " + exact(grid.cellSize) +
                 " in coordinate units, but cellSizeMps * mps is " + exact(grid.cellSizeMps * grid.mps) +
                 "; they must be equal");
@@ -601,6 +676,10 @@ bitvf::internal::BoxSearch bitvf::internal::check_box_from_divergence (const Div
 
   check_box_grid(grid, grid.mps, false, fn, "the divergence grid");
   if (grid.limits) check_limits(*grid.limits, "the grid's box limits", fn);
+  if (grid.periodic && (!grid.limits || grid.limits->lower != grid.lower || grid.limits->upper != grid.upper))
+    throw Error(fn + ": the divergence grid is periodic, but its box limits are " +
+                (grid.limits ? "not its lower and upper" : "missing") +
+                "; a periodic search has the box as its limits");
 
   const std::size_t C = grid.nCells;
   const std::pair<const std::vector<double>*, const char*> fields[2] = {
@@ -626,6 +705,8 @@ bitvf::internal::BoxSearch bitvf::internal::check_box_from_divergence (const Div
   search.ids = &ids;
   search.mps = grid.mps;
   search.limits = grid.limits;
+  search.periodic = grid.periodic;
+  if (grid.periodic) search.box = otswap::BoxLimits{grid.lower, grid.upper};
   search.counts.tracers = N;
   search.sigmaLength = sigma_length(config.smoothing, grid.mps);
 

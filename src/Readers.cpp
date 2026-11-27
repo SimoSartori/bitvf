@@ -192,7 +192,7 @@ namespace {
     using bitvf::DivergenceGrid;
     const std::string& file = h.file;
     h.absent({"BOXLIM", "BOXXLO", "BOXXHI", "BOXYLO", "BOXYHI", "BOXZLO", "BOXZHI", "LOWERX", "LOWERY", "LOWERZ",
-              "UPPERX", "UPPERY", "UPPERZ", "CELLSIDE", "NCELLX", "NCELLY", "NCELLZ", "MPS"}, "lightcone");
+              "UPPERX", "UPPERY", "UPPERZ", "CELLSIDE", "NCELLX", "NCELLY", "NCELLZ", "MPS", "PERIODIC"}, "lightcone");
 
     DivergenceGrid grid;
     grid.geometry = otswap::Geometry::Lightcone;
@@ -352,6 +352,14 @@ bitvf::DivergenceGrid bitvf::io::readDivergence (const std::string& file)
     grid.nCellsAxis[c] = (std::size_t)h.whole(std::string("NCELL") + kAxis[c], kSize);
   }
   grid.limits = h.limits();
+  const std::string* periodic = h.find("PERIODIC");
+  if (periodic != nullptr && *periodic != "1")
+    throw Error(file + ": keyword PERIODIC is '" + *periodic + "', where only 1 is written");
+  grid.periodic = periodic != nullptr;
+  if (grid.periodic && (!grid.limits || grid.limits->lower != grid.lower || grid.limits->upper != grid.upper))
+    throw Error(file + ": PERIODIC = 1, but the box limits (BOXLIM and BOX*) are " +
+                std::string(grid.limits ? "not the grid's LOWER* and UPPER*" : "missing") +
+                "; a periodic grid covers its box limits exactly");
 
   try {
     internal::check_box_grid(grid, grid.mps, true, "");

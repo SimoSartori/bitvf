@@ -267,6 +267,7 @@ namespace {
     scalar(prefix + ".cell_size_mps", g.cellSizeMps);
     scalar(prefix + ".mps", g.mps);
     scalar(prefix + ".has_limits", (std::uint64_t)g.limits.has_value());
+    scalar(prefix + ".periodic", (std::uint64_t)g.periodic);
     dump(prefix + ".centre", g.centre);
     dump(prefix + ".divergence", g.divergence);
     dump(prefix + ".divergence_smoothed", g.divergenceSmoothed);
@@ -306,6 +307,7 @@ namespace {
     scalar(p + "random_seed", (std::uint64_t)(r.randomSeed ? *r.randomSeed + 1ull : 0ull));
     scalar(p + "cell_size", r.config.divergenceCellSize.value_or(std::numeric_limits<double>::quiet_NaN()));
     scalar(p + "has_limits", (std::uint64_t)r.limits.has_value());
+    scalar(p + "periodic", (std::uint64_t)r.periodic);
     const bitvf::Counts& c = r.counts;
     scalar(p + "counts.tracers", (std::uint64_t)c.tracers);
     scalar(p + "counts.tracers_used", (std::uint64_t)c.tracersUsed);
@@ -371,15 +373,16 @@ namespace {
       const std::optional<otswap::BoxLimits> limits = has("box") ? std::optional<otswap::BoxLimits>(box_of("box"))
                                                                  : std::nullopt;
       const std::vector<std::int64_t> ids = has("ids") ? load<std::int64_t>("ids") : std::vector<std::int64_t>();
+      const bool periodic = has("periodic") && arg("periodic") == "1";
       const bitvf::Config c = config(&log);
       std::optional<bitvf::Result> first;
       if (has("reuse") && arg("reuse") == "1") {
         bitvf::Config quiet = c;
         quiet.keepDivergence = true;
         quiet.verbosity = otswap::Verbosity::Silent;
-        first = bitvf::findVoidsBox(tracers, displacement, valid, number("mps"), quiet, limits, ids);
+        first = bitvf::findVoidsBox(tracers, displacement, valid, number("mps"), quiet, limits, periodic, ids);
       }
-      const bitvf::Result r = bitvf::findVoidsBox(tracers, displacement, valid, number("mps"), c, limits, ids,
+      const bitvf::Result r = bitvf::findVoidsBox(tracers, displacement, valid, number("mps"), c, limits, periodic, ids,
                                                   first ? &*first->divergence : nullptr);
       dump_result("", r);
       if (has("write")) write_products(arg("write"), r);
@@ -426,7 +429,8 @@ namespace {
       dump("partition.overdense_core_cells", p.overdenseCoreCells);
     }
     else if (mode == "grid_box") {
-      dump_grid("grid", bitvf::boxGrid(box_of("box"), number("mps"), number("cell")));
+      dump_grid("grid", bitvf::boxGrid(box_of("box"), number("mps"), number("cell"),
+                                       has("periodic") && arg("periodic") == "1"));
     }
     else if (mode == "grid_reconstruction") {
       const otswap::Result rec = otswap::io::readDisplacementComplete(arg("complete"));

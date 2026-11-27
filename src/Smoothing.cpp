@@ -48,24 +48,30 @@ namespace {
 
   /**
    *  @brief Replace num and den by their 1-D convolution with K along one
-   *  axis of a grid of nCellsAxis cells, cut at the faces.
+   *  axis of a grid of nCellsAxis cells, cut at the faces, or circular.
    *
    *  Each entry becomes the sum, from 0. and over the cells x' of its line
    *  within h of it in ascending order, of K[x' - x + hK] times the entry
-   *  at x'. The lines are convolved in tiles of up to kTileLines adjacent
+   *  at x'. Circular (hLow given): over the offsets o from -hLow to h in
+   *  ascending order, of K[o + hK] times the entry at x + o modulo the
+   *  line. The lines are convolved in tiles of up to kTileLines adjacent
    *  lines, each tile by one thread; the result does not depend on the
    *  tiles or the threads.
    *
    *  @param axis 0, 1 or 2: the axis of the row index (i, j, k), k the
    *  contiguous one
-   *  @param h the half-width along axis, at most hK
+   *  @param h the half-width along axis, at most hK; circular, the
+   *  largest offset upwards, below the line's length
    *  @param hK the half-width of K, which holds 2 hK + 1 entries
+   *  @param hLow circular: the largest offset downwards, at most hK and
+   *  at most half the line's length; negative for a convolution cut at
+   *  the faces
    *  @param buffer 4 max(nCellsAxis) kTileLines entries per thread of the
    *  parallel region
    */
   void convolve_axis (double* num, double* den, const std::array<std::size_t, 3>& nCellsAxis,
                       const int axis, const std::vector<double>& K, const std::size_t h, const std::size_t hK,
-                      std::vector<double>& buffer)
+                      const std::int64_t hLow, std::vector<double>& buffer)
   {
     const std::size_t n = nCellsAxis[(std::size_t)axis];
     const std::size_t ny = nCellsAxis[1], nz = nCellsAxis[2];
@@ -108,6 +114,19 @@ namespace {
           for (std::size_t b = 0; b < B; ++b) {
             oNum[b] = 0.;
             oDen[b] = 0.;
+          }
+          if (hLow >= 0) {
+            for (std::int64_t o = -hLow; o <= (std::int64_t)h; ++o) {
+              const double k = K[(std::size_t)(o + (std::int64_t)hK)];
+              const std::size_t xx = (std::size_t)(((std::int64_t)x + o + (std::int64_t)n) % (std::int64_t)n);
+              const double* iNum = inNum + xx * B;
+              const double* iDen = inDen + xx * B;
+              for (std::size_t b = 0; b < B; ++b) {
+                oNum[b] += k * iNum[b];
+                oDen[b] += k * iDen[b];
+              }
+            }
+            continue;
           }
           const std::size_t hi = std::min(n - 1, x + h);
           for (std::size_t xx = (x >= h ? x - h : 0); xx <= hi; ++xx) {
@@ -152,9 +171,15 @@ void bitvf::internal::box_smooth (DivergenceGrid& grid, const double sigmaLength
   const double hn = std::floor(hd + 0.5);
   if (std::abs(hd - hn) <= 1e-9 * hn) hd = hn;
   std::array<std::size_t, 3> h;
+  std::array<std::int64_t, 3> hLow = {-1, -1, -1};
   for (std::size_t a = 0; a < 3; ++a)
-    h[a] = (std::size_t)std::min(hd, (double)(n[a] - 1));
-  const std::size_t hK = *std::max_element(h.begin(), h.end());
+    if (grid.periodic) {
+      h[a] = (std::size_t)std::min(hd, (double)((n[a] - 1) / 2));
+      hLow[a] = (std::int64_t)std::min(hd, (double)(n[a] / 2));
+    }
+    else h[a] = (std::size_t)std::min(hd, (double)(n[a] - 1));
+  std::size_t hK = *std::max_element(h.begin(), h.end());
+  for (std::size_t a = 0; a < 3; ++a) hK = std::max(hK, (std::size_t)std::max<std::int64_t>(hLow[a], 0));
   const double two = 2 * sigmaLength * sigmaLength;
   std::vector<double> K(2 * hK + 1);
   for (std::size_t i = 0; i < K.size(); ++i) {
@@ -166,6 +191,11 @@ void bitvf::internal::box_smooth (DivergenceGrid& grid, const double sigmaLength
   for (std::size_t a = 0; a < 3; ++a) {
     kernelSum[a].assign(n[a], 0.);
     for (std::size_t x = 0; x < n[a]; ++x) {
+      if (grid.periodic) {
+        for (std::int64_t o = -hLow[a]; o <= (std::int64_t)h[a]; ++o)
+          kernelSum[a][x] += K[(std::size_t)(o + (std::int64_t)hK)];
+        continue;
+      }
       const std::size_t hi = std::min(n[a] - 1, x + h[a]);
       for (std::size_t xx = (x >= h[a] ? x - h[a] : 0); xx <= hi; ++xx)
         kernelSum[a][x] += K[xx + hK - x];
@@ -188,7 +218,7 @@ void bitvf::internal::box_smooth (DivergenceGrid& grid, const double sigmaLength
 #endif
   std::vector<double> buffer(nThreads * 4 * *std::max_element(n.begin(), n.end()) * kTileLines);
   for (const int axis : {2, 1, 0})
-    convolve_axis(num.get(), den.get(), n, axis, K, h[(std::size_t)axis], hK, buffer);
+    convolve_axis(num.get(), den.get(), n, axis, K, h[(std::size_t)axis], hK, hLow[(std::size_t)axis], buffer);
   std::vector<double>().swap(buffer);
 
   grid.divergenceSmoothed.resize(C);

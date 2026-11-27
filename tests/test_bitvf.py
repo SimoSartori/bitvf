@@ -168,6 +168,7 @@ def assert_same_grid(g, out, prefix, values):
     assert same_double(g.cell_size_mps, values[prefix + ".cell_size_mps"])
     assert same_double(g.mps, values[prefix + ".mps"])
     assert (g.limits is not None) == bool(values[prefix + ".has_limits"])
+    assert g.periodic == bool(values[prefix + ".periodic"])
 
 
 def assert_same_result(r, out, prefix=""):
@@ -180,6 +181,7 @@ def assert_same_result(r, out, prefix=""):
     cell = r.config.divergence_cell_size
     assert same_double(cell, values[p + "cell_size"]) if cell is not None else np.isnan(values[p + "cell_size"])
     assert (r.limits is not None) == bool(values[p + "has_limits"])
+    assert r.periodic == bool(values[p + "periodic"])
     for name in ("tracers", "tracers_used", "tracers_uncorrected", "tracers_outside_box",
                  "tracers_outside_grid", "displacements"):
         assert getattr(r.counts, name) == values[f"{p}counts.{name}"], name
@@ -236,6 +238,43 @@ def test_find_voids_box_arrays(tmp_path, capsys, verbosity):
             mine = tmp_path / f"{product}{extension}"
             write(mine, r)
             assert mine.read_bytes() == (written / f"{product}{extension}").read_bytes(), product + extension
+
+
+@needs_cpp
+def test_find_voids_box_periodic(tmp_path, capsys):
+    tracers, displacement, valid, ids, _ = translated()
+    box = ((-5.0, -5.0, -5.0), (105.0, 105.0, 105.0))
+    config = kept("detailed")
+    r = bitvf.find_voids_box(tracers, displacement, valid, mps=7.0, box=box, periodic=True, config=config, ids=ids)
+    printed = capsys.readouterr().out
+    written = tmp_path / "products"
+    written.mkdir()
+    valid.astype(np.uint8).tofile(f"{tmp_path}/out.valid.in")
+    out = run_cpp(tmp_path, "box", {"tracers": tracers, "displacement": displacement, "box": np.array(box)},
+                  {"ids": ids}, n_realizations=2, mps=7.0, periodic=1, write=written,
+                  valid=f"{tmp_path}/out.valid.in", **config_params(config))
+    assert_same_result(r, out)
+    assert_same_report(printed, out)
+    assert r.periodic and r.divergence.periodic and not r.voids.edge_flag.any()
+    for product, write in (("voids", bitvf.io.write_voids), ("divergence", bitvf.io.write_divergence)):
+        mine = tmp_path / f"{product}.fits"
+        write(mine, r)
+        assert mine.read_bytes() == (written / f"{product}.fits").read_bytes(), product
+    assert bitvf.io.read_divergence(tmp_path / "divergence.fits").periodic
+    g = bitvf.box_grid(box=((0.0, 0.0, 0.0), (60.0, 30.0, 30.0)), mps=3.5, cell_size=0.9, periodic=True)
+    out = run_cpp(tmp_path, "grid_box", {"box": np.array([0.0, 0.0, 0.0, 60.0, 30.0, 30.0])}, mps=3.5,
+                  cell=0.9, periodic=1, name="grid")
+    assert_same_grid(g, out, "grid", scalars(out))
+    assert g.periodic and g.n_cells_axis == (20, 10, 10)
+
+
+def test_find_voids_box_on_a_periodic_reconstruction():
+    rng = np.random.default_rng(3)
+    rec = otswap.reconstruct_box(rng.uniform(0.0, 60.0, (1200, 3)), box=((0.0, 0.0, 0.0), (60.0, 60.0, 60.0)),
+                                 periodic=True, config=otswap.Config(n_realizations=2, seed=5, verbosity="silent"))
+    r = bitvf.find_voids_box(rec, config=quiet())
+    assert r.periodic and not r.voids.edge_flag.any() and not r.voids.contamination.any()
+    assert bitvf.box_grid(rec).periodic
 
 
 @needs_cpp
@@ -756,7 +795,14 @@ def test_form_errors(reconstruction):
           "find_voids_box: mps does not apply to a reconstruction (otswap.Result)")
     error(lambda: bitvf.find_voids_box(reconstruction, np.zeros((1, 1, 3)), mps=3.0, ids=[1]),
           "find_voids_box: displacement, mps and ids do not apply to a reconstruction (otswap.Result)")
-    error(lambda: bitvf.box_grid(reconstruction, mps=1.0), "box_grid: box and mps do not apply to a reconstruction")
+    error(lambda: bitvf.box_grid(reconstruction, mps=1.0), "box_grid: mps does not apply to a reconstruction")
+    error(lambda: bitvf.box_grid(reconstruction, box=((0, 0, 0), (1, 1, 1)), periodic=True),
+          "box_grid: box and periodic do not apply to a reconstruction")
+    error(lambda: bitvf.find_voids_box(reconstruction, periodic=False),
+          "find_voids_box: periodic does not apply to a reconstruction (otswap.Result)")
+    tracers, displacement, _, _, _ = translated()
+    error(lambda: bitvf.find_voids_box(tracers, displacement, mps=7.0, box=((0, 0, 0), (9, 9, 9)), periodic=1),
+          "periodic must be True or False; got 1")
     error(lambda: bitvf.box_grid(3), "reconstruction must be an otswap.Result; got 3")
 
 

@@ -129,6 +129,8 @@ namespace {
     if (result.geometry == otswap::Geometry::Lightcone && (result.maskNside < 1 || result.maskNside > kMaxNside))
       throw Error(writer + ": the result is malformed: maskNside is " + std::to_string(result.maskNside) +
                   "; it must lie in [1, " + std::to_string(kMaxNside) + "]");
+    if (result.periodic && (result.geometry != otswap::Geometry::Box || !result.limits))
+      throw Error(writer + ": the result is malformed: it is periodic but is not a box result with box limits");
   }
 
   std::vector<Keyword> keywords (const std::string& product, const bitvf::Result& result,
@@ -179,6 +181,7 @@ namespace {
                      std::string("box limit, upper ") + (char)('x' + c) + ", coordinate units"});
       }
     }
+    if (result.periodic) k.push_back({"PERIODIC", "1", "the box is periodic"});
     return k;
   }
 
@@ -568,6 +571,9 @@ void bitvf::io::writeDivergence (const std::string& file, const Result& result)
         (grid.limits && (grid.limits->lower != result.limits->lower || grid.limits->upper != result.limits->upper)))
       throw Error(malformed + "the box limits of its divergence grid differ from those of the search; "
                   "they must be equal");
+    if (grid.periodic != result.periodic)
+      throw Error(malformed + "its divergence grid is " + (grid.periodic ? "" : "not ") +
+                  "periodic, but the search " + (result.periodic ? "is" : "is not") + "; they must agree");
     if (grid.nRealizations != result.nRealizations)
       throw Error(malformed + "its divergence grid records " + std::to_string(grid.nRealizations) +
                   " realizations, but the search's are " + std::to_string(result.nRealizations) +
