@@ -121,7 +121,7 @@ namespace {
     const BasinCatalog& cat = isVoid ? voids : overdense;
     Centre out;
     for (int i = 0; i < 3; ++i) out.x[i] = cat.centre[(std::size_t)i];
-    internal::lightcone_sky(out.x, out.distance, out.ra, out.dec);
+    otswap::pointToSky(out.x[0], out.x[1], out.x[2], out.distance, out.ra, out.dec);
     out.z = cat.centreSky[2];
     check(cat.centreSky[0] == out.ra && cat.centreSky[1] == out.dec, "the sky centre is the sky of the centre");
     return out;
@@ -237,7 +237,7 @@ int main ()
           else
             kept += !(x[0] == expected[0] && x[1] == expected[1] && x[2] == expected[2]);
           double r, ra, dec;
-          internal::lightcone_sky(x, r, ra, dec);
+          otswap::pointToSky(x[0], x[1], x[2], r, ra, dec);
           sameSky += cat.centreSky[3 * k] == ra && cat.centreSky[3 * k + 1] == dec && ra >= 0. && ra < kTwoPi;
           sameZ += cat.centreSky[3 * k + 2] == table().redshiftAt(r);
         }
@@ -287,7 +287,8 @@ int main ()
     const std::int64_t n = a.radiusNeighbour[(std::size_t)a.radiusFirst[0]];
     const Centre c = forced(g, a, 0, n, -1., true);
     double rn, ran, decn;
-    internal::lightcone_sky(&g.cells.centre[3 * (std::size_t)n], rn, ran, decn);
+    otswap::pointToSky(g.cells.centre[3 * (std::size_t)n], g.cells.centre[3 * (std::size_t)n + 1],
+                       g.cells.centre[3 * (std::size_t)n + 2], rn, ran, decn);
     check(internal::lightcone_cell_at(g, c.x) == 0, "the centre is in the central sphere");
     check(c.distance < g.shellEdge[1] && c.distance > g.shellEdge[1] * (1. - 1e-12),
           "the distance is just inside the sphere");
@@ -320,7 +321,8 @@ int main ()
       const Centre c = forced(g, a, seed, n, -1., true);
       const std::size_t ring = (std::size_t)ring_of(g, seed);
       double rn, ran, decn;
-      internal::lightcone_sky(&g.cells.centre[3 * (std::size_t)n], rn, ran, decn);
+      otswap::pointToSky(g.cells.centre[3 * (std::size_t)n], g.cells.centre[3 * (std::size_t)n + 1],
+                         g.cells.centre[3 * (std::size_t)n + 2], rn, ran, decn);
       check(internal::lightcone_cell_at(g, c.x) == seed, "the centre is in the cap");
       const double edge = north ? g.ringDecMin[ring] : g.ringDecMax[ring];
       check(north ? c.dec >= edge && c.dec < edge + 1e-9 : c.dec < edge && c.dec > edge - 1e-9,

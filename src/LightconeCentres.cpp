@@ -116,7 +116,7 @@ void bitvf::internal::lightcone_centres (const LightconeGrid& grid, const Lightc
         const bool cap = !central && grid.ringPole[ring];
 
         double r = 0., ra = 0., dec = 0.;
-        lightcone_sky(x, r, ra, dec);
+        otswap::pointToSky(x[0], x[1], x[2], r, ra, dec);
         const double raLo = cells.cellRaMin[cc], raHi = cells.cellRaMax[cc];
         ra += kTwoPi * std::round((0.5 * (raLo + raHi) - ra) / kTwoPi);
         r = std::max(cells.cellDistanceMin[cc], std::min(cells.cellDistanceMax[cc], r));
@@ -132,7 +132,7 @@ void bitvf::internal::lightcone_centres (const LightconeGrid& grid, const Lightc
             break;
           }
           double r2 = 0., ra2 = 0., dec2 = 0.;
-          lightcone_sky(x, r2, ra2, dec2);
+          otswap::pointToSky(x[0], x[1], x[2], r2, ra2, dec2);
           const LightconeOutside out = lightcone_outside(grid, c, r2, ra2, dec2);
           if (out.side[0]) r = std::nextafter(r, out.side[0] > 0 ? -kInfinity : kInfinity);
           if (out.side[1]) dec = std::nextafter(dec, out.side[1] > 0 ? -kInfinity : kInfinity);
@@ -142,7 +142,7 @@ void bitvf::internal::lightcone_centres (const LightconeGrid& grid, const Lightc
       }
 
       double distance = 0., ra = 0., dec = 0.;
-      lightcone_sky(x, distance, ra, dec);
+      otswap::pointToSky(x[0], x[1], x[2], distance, ra, dec);
       double z = 0.;
       try {
         z = distances.redshiftAt(distance);

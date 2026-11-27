@@ -975,9 +975,10 @@ namespace bitvf {
    *  does not give the result of the search on the R realizations.
    *
    *  Without box limits, a tracer rounded just outside the box, as in an
-   *  ASCII mean file, is moved onto it: on an axis where it lies outside by
-   *  at most 1e-8 times the larger of its coordinate and the bound, it is
-   *  put on the lower bound, or on the largest value below the upper one.
+   *  ASCII mean file written by otswap 0.3, is moved onto it: on an axis
+   *  where it lies outside by at most 1e-8 times the larger of its
+   *  coordinate and the bound, it is put on the lower bound, or on the
+   *  largest value below the upper one.
    *  The displacement is kept. The search and the files written from the
    *  result use the moved positions; the report states how many tracers
    *  were moved. With box limits, the tracers outside are excluded.

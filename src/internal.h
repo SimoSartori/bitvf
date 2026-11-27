@@ -912,21 +912,10 @@ namespace bitvf {
                                         double dec);
 
     /**
-     *  @brief The sky coordinates of a Cartesian point, observer at the
-     *  origin, exactly as otswap::toSky computes them: distance
-     *  sqrt(x^2 + y^2 + z^2), right ascension atan2(y, x) folded into
-     *  [0, 2 pi), declination asin(z / distance) with the ratio clamped to
-     *  [-1, 1], with otswap's maths; at the origin both angles are 0.
-     *
-     *  @param x the point, x, y, z, in coordinate units; finite
-     */
-    void lightcone_sky (const double* x, double& distance, double& ra, double& dec);
-
-    /**
      *  @brief The cell of a lightcone grid that holds a Cartesian point,
      *  observer at the origin.
      *
-     *  The point is converted by lightcone_sky, as otswap::toSky does, and
+     *  The point is converted by otswap::pointToSky, as otswap::toSky does, and
      *  the cell is lightcone_cell's for those values. Every lookup of a
      *  Cartesian point goes through this function: endpoints of
      *  displacements, points along them and the clamp of the centres.
@@ -991,7 +980,7 @@ namespace bitvf {
      *  Intervals. With the roots sorted, t = 0 and t = 1 bound the list;
      *  the cell cannot change inside an interval, so each is classified by
      *  lightcone_outside at its midpoint (a + b) / 2, the point x + t d
-     *  converted by lightcone_sky.
+     *  converted by otswap::pointToSky.
      *  - start: when x itself lies outside the cell (by rounding, when the
      *    cell is that of the tracer's sky coordinates), the crossing is
      *    t = 0 and the point classified is x. Otherwise, from t = 0
@@ -1021,7 +1010,7 @@ namespace bitvf {
      *  cos dec_e), dec_e the edge, rho = sqrt(p_x^2 + p_y^2) ((0, 0, side)
      *  for an edge at 0); right ascension, side * (-sin ra_e, cos ra_e, 0),
      *  ra_e the edge, as taken for the roots. These hold also when p is not on the face. At rho = 0
-     *  (p on the z axis) the azimuth is 0, as lightcone_sky takes it.
+     *  (p on the z axis) the azimuth is 0, as otswap::pointToSky takes it.
      *
      *  Never throws: it is called inside parallel regions.
      *
@@ -1385,7 +1374,7 @@ namespace bitvf {
      *  outside moves inward by one std::nextafter step and the point is
      *  converted again. Every centre is then in its seed cell.
      *
-     *  centreSky is lightcone_sky of the centre, so its right ascension is
+     *  centreSky is otswap::pointToSky of the centre, so its right ascension is
      *  in [0, 2 pi), with the redshift of its distance from
      *  DistanceTable::redshiftAt. The result is the same with any number of
      *  threads.

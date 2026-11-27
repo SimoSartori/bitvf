@@ -19,6 +19,7 @@
  ********************************************************************/
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cmath>
 #include <cstdint>
@@ -524,26 +525,10 @@ bitvf::internal::LightconeOutside bitvf::internal::lightcone_outside (const Ligh
 // ============================================================================
 
 
-void bitvf::internal::lightcone_sky (const double* x, double& distance, double& ra, double& dec)
-{
-  distance = std::sqrt(x[0]*x[0] + x[1]*x[1] + x[2]*x[2]);
-  if (distance == 0.) {
-    ra = 0.;
-    dec = 0.;
-    return;
-  }
-  ra = fold(otswap::maths::atan2(x[1], x[0]));
-  dec = otswap::maths::asin(std::max(-1., std::min(1., x[2] / distance)));
-}
-
-
-// ============================================================================
-
-
 std::int64_t bitvf::internal::lightcone_cell_at (const LightconeGrid& grid, const double* x)
 {
   double distance = 0., ra = 0., dec = 0.;
-  lightcone_sky(x, distance, ra, dec);
+  otswap::pointToSky(x[0], x[1], x[2], distance, ra, dec);
   return lightcone_cell(grid, distance, ra, dec);
 }
 
@@ -568,7 +553,7 @@ namespace {
     const std::size_t M = unmasked.size();
     std::vector<double> X(M), Y(M), Z(M), side(M);
     double sideMax = 0.;
-    std::vector<std::vector<double>> limits(3, std::vector<double>(2));
+    std::array<std::array<double, 2>, 3> limits {};
     for (std::size_t m = 0; m < M; ++m) {
       const std::size_t c = (std::size_t)unmasked[m];
       X[m] = cells.centre[3*c];
@@ -585,9 +570,11 @@ namespace {
     if (!(sideMax > 0.)) return;
 
     const double rNeigh = 0.5 * (std::sqrt(3.) + 2.);
+    meshsearch::MeshGrid::Options options;
+    options.limits = limits;
     std::unique_ptr<meshsearch::MeshGrid> mesh;
     try {
-      mesh.reset(new meshsearch::MeshGrid(X, Y, Z, rNeigh * sideMax, limits));
+      mesh.reset(new meshsearch::MeshGrid(X, Y, Z, rNeigh * sideMax, options));
     }
     catch (const meshsearch::Error& e) {
       std::throw_with_nested(bitvf::Error(std::string("lightcone_adjacency: meshsearch: ") + e.what()));

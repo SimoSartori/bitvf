@@ -82,7 +82,7 @@ namespace {
   {
     const double* x = &g.cells.centre[3 * (std::size_t)c];
     double distance = 0., ra = 0., dec = 0.;
-    internal::lightcone_sky(x, distance, ra, dec);
+    otswap::pointToSky(x[0], x[1], x[2], distance, ra, dec);
     cat.centre.insert(cat.centre.end(), x, x + 3);
     cat.centreSky.insert(cat.centreSky.end(), {ra, dec, table().redshiftAt(distance)});
     cat.nTracers.push_back(nTracers);

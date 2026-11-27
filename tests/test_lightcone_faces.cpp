@@ -346,7 +346,7 @@ int main ()
     std::size_t inside = 0;
     for (std::size_t i = 0; i < sky.size() / 3; ++i) {
       double r = 0., ra = 0., dec = 0.;
-      internal::lightcone_sky(&xyz[3*i], r, ra, dec);
+      otswap::pointToSky(xyz[3*i], xyz[3*i+1], xyz[3*i+2], r, ra, dec);
       sameSky = sameSky && ra == back[3*i] && dec == back[3*i+1] && r == norm({xyz[3*i], xyz[3*i+1], xyz[3*i+2]});
       const std::int64_t c = internal::lightcone_cell_at(built(), &xyz[3*i]);
       same = same && c == internal::lightcone_cell(built(), r, back[3*i], back[3*i+1]);
@@ -382,7 +382,7 @@ int main ()
         const double r = g == &t ? uniform(95., 125.) : uniform(0., 75.);
         const Point x = sky_point(r, uniform(-1.5, 1.5), uniform(-1., 7.));
         double d = 0., ra = 0., dec = 0.;
-        internal::lightcone_sky(x.data(), d, ra, dec);
+        otswap::pointToSky(x[0], x[1], x[2], d, ra, dec);
         const std::int64_t found = internal::lightcone_cell_at(*g, x.data());
         for (std::int64_t c = 0; c < (std::int64_t)g->cells.nCells; ++c) {
           const internal::LightconeOutside o = internal::lightcone_outside(*g, c, d, ra, dec);
@@ -392,7 +392,7 @@ int main ()
     for (int i = 0; i < 2000; ++i) {
       const Point x = sky_point(uniform(700., 1100.), uniform(-0.3, 0.3), uniform(0.5, 2.));
       double d = 0., ra = 0., dec = 0.;
-      internal::lightcone_sky(x.data(), d, ra, dec);
+      otswap::pointToSky(x[0], x[1], x[2], d, ra, dec);
       const std::int64_t found = internal::lightcone_cell_at(built(), x.data());
       if (found < 0) continue;
       for (std::int64_t c = std::max<std::int64_t>(0, found - 2);
