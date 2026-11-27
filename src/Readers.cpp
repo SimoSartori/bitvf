@@ -222,17 +222,32 @@ namespace {
                                    return otswap::io::readKeywords(profileFile, fits ? "MPSPROF" : "");
                                  })};
     p.product("divergence mps profile", "divergence mps profile", "a bitvf divergence mps profile");
-    grid.mpsProfile.redshiftMin = p.real("ZMIN");
-    grid.mpsProfile.redshiftMax = p.real("ZMAX");
+    const bool byDistance = p.find("DISTMIN") != nullptr;
+    if (byDistance) {
+      for (const char* z : {"ZMIN", "ZMAX"})
+        if (p.find(z) != nullptr)
+          throw Error(profileFile + ": keywords DISTMIN and " + z + " are both present; a profile is in distance "
+                      "(DISTMIN, DISTMAX) or in redshift (ZMIN, ZMAX)");
+      grid.mpsProfile.distanceMin = p.real("DISTMIN");
+      grid.mpsProfile.distanceMax = p.real("DISTMAX");
+    }
+    else {
+      if (p.find("DISTMAX") != nullptr)
+        throw Error(profileFile + ": keyword DISTMAX is present without DISTMIN; a profile is in distance "
+                    "(DISTMIN, DISTMAX) or in redshift (ZMIN, ZMAX)");
+      grid.mpsProfile.redshiftMin = p.real("ZMIN");
+      grid.mpsProfile.redshiftMax = p.real("ZMAX");
+    }
     grid.mpsProfile.representative = p.real("MPSREPR");
+    std::vector<double>& centres = byDistance ? grid.mpsProfile.distance : grid.mpsProfile.redshift;
     const otswap::io::Table pt = internal::call_otswap([&] {
-      return otswap::io::readPart(file, "MPSPROF", "mps", {"redshift", "MPS"}, {"nTracers"});
+      return otswap::io::readPart(file, "MPSPROF", "mps", {byDistance ? "distance" : "redshift", "MPS"}, {"nTracers"});
     });
     for (std::size_t row = 0; row < pt.nRows; ++row) {
       if (pt.integers[row] < 0)
         throw Error(profileFile + ": data row " + std::to_string(row + 1) + " (from 1) has a negative count (nTracers " +
                     std::to_string(pt.integers[row]) + ")");
-      grid.mpsProfile.redshift.push_back(pt.values[2*row]);
+      centres.push_back(pt.values[2*row]);
       grid.mpsProfile.mps.push_back(pt.values[2*row+1]);
       grid.mpsProfile.count.push_back((std::size_t)pt.integers[row]);
     }
@@ -290,6 +305,8 @@ namespace {
       for (std::size_t a = 0; a < 3; ++a) grid.centre[3*c+a] = v[a];
       grid.centreSky[3*c] = v[3] * kRadians;
       grid.centreSky[3*c+1] = v[4] * kRadians;
+      if (std::isnan(v[5]) && !byDistance)
+        throw Error(row + "cellRed NaN; only a grid with an mps profile in distance may lack the redshifts");
       grid.centreSky[3*c+2] = v[5];
       grid.divergence[c] = v[6];
       if (smoothed) grid.divergenceSmoothed[c] = v[7];

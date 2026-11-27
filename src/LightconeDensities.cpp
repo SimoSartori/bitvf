@@ -75,6 +75,10 @@ void bitvf::internal::lightcone_densities (const LightconeGrid& grid, const Ligh
                                            BasinCatalog& voids, BasinCatalog& overdense)
 {
   const DivergenceGrid& cells = grid.cells;
+  const bool byDistance = !cells.mpsProfile.distance.empty();
+  auto coordinate = [&] (const BasinCatalog& cat, const std::size_t b) {
+    return byDistance ? cat.centreDistance[b] : cat.centreSky[3*b+2];
+  };
   const std::size_t nVoid = voids.nBasins;
   const std::size_t nAll = nVoid + overdense.nBasins;
   const std::vector<double>* coreVolume[2] = {&basins.voidCoreVolume, &basins.overdenseCoreVolume};
@@ -95,7 +99,7 @@ void bitvf::internal::lightcone_densities (const LightconeGrid& grid, const Ligh
     BasinCatalog& cat = *catalogues[kind];
     double m = 0.;
     try {
-      m = cells.mpsProfile.at(cat.centreSky[3*b+2]);
+      m = cells.mpsProfile.at(coordinate(cat, b));
     }
     catch (...) {
       noMps = std::min(noMps, g);
@@ -109,7 +113,7 @@ void bitvf::internal::lightcone_densities (const LightconeGrid& grid, const Ligh
   if (noMps != none) {
     const bool isVoid = (std::size_t)noMps < nVoid;
     const std::size_t b = isVoid ? (std::size_t)noMps : (std::size_t)noMps - nVoid;
-    const double z = (isVoid ? voids : overdense).centreSky[3*b+2];
+    const double z = coordinate(isVoid ? voids : overdense, b);
     try {
       cells.mpsProfile.at(z);
     }

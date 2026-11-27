@@ -89,7 +89,7 @@ namespace {
                const otswap::Mask& mask, const otswap::MpsProfile& profile = flat_profile())
   {
     Built b;
-    b.extent = internal::lightcone_extent(tracers, {}, {}, randoms, table());
+    b.extent = internal::lightcone_extent(tracers, {}, {}, randoms, &table());
     DivergenceGrid record;
     record.geometry = otswap::Geometry::Lightcone;
     record.distanceMin = b.extent.distanceMin;
@@ -100,7 +100,7 @@ namespace {
     record.decMax = b.extent.decMax;
     record.cellSizeMps = cellSizeMps;
     record.mpsProfile = profile;
-    b.grid = internal::lightcone_grid(record, table(), mask);
+    b.grid = internal::lightcone_grid(record, &table(), mask);
     return b;
   }
 
@@ -322,17 +322,17 @@ int main ()
   {
     const std::vector<double> sky {6.2, 0.1, 0.3,  0.1, -0.2, 0.35,  0.3, 0.05, 0.4,  3., 0.4, 0.2};
     const std::vector<std::uint8_t> keep {1, 1, 1, 0};
-    const internal::LightconeExtent e = internal::lightcone_extent(sky, keep, {}, {}, table());
+    const internal::LightconeExtent e = internal::lightcone_extent(sky, keep, {}, {}, &table());
     check(e.raMin == 6.2 && e.raMax == 0.3 + kTwoPi, "a footprint across RA = 0 starts after the gap");
     check(e.decMin == -0.2 && e.decMax == 0.1 && e.redshiftMin == 0.3 && e.redshiftMax == 0.4,
           "a tracer not read changes nothing");
     check(e.distanceMin == table().distanceAt(0.3) && e.distanceMax == table().distanceAt(0.4),
           "distances are those of the extreme redshifts");
     const std::vector<double> randoms {3.5, 0., 0.3};
-    const internal::LightconeExtent u = internal::lightcone_extent(sky, keep, {}, randoms, table());
+    const internal::LightconeExtent u = internal::lightcone_extent(sky, keep, {}, randoms, &table());
     check(u.raMin == 3.5 && u.raMax == 0.3 + kTwoPi, "a random in the gap moves the cut");
     const std::vector<double> one {1., 0.2, 0.3};
-    const internal::LightconeExtent s = internal::lightcone_extent(one, {}, {}, {}, table());
+    const internal::LightconeExtent s = internal::lightcone_extent(one, {}, {}, {}, &table());
     check(s.raMin == 1. && s.raMax == 1., "a single object");
   }
 
@@ -522,7 +522,7 @@ int main ()
     record.decMax = 0.3;
     record.cellSizeMps = 4.;
     record.mpsProfile = flat_profile();
-    const internal::LightconeGrid g = internal::lightcone_grid(record, table(), full_mask());
+    const internal::LightconeGrid g = internal::lightcone_grid(record, &table(), full_mask());
     bool snapped = true, zero = false;
     for (std::size_t r = 0; r < g.ringDecMin.size(); ++r) {
       snapped = snapped && (g.ringDecMin[r] == 0. || std::fabs(g.ringDecMin[r]) >= 1e-12);

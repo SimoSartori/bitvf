@@ -84,7 +84,7 @@ int main (int argc, char** argv)
   const std::string data = argv[1];
   g_out = argv[2];
   for (const char* kind : {"pipeline", "rsd", "complete", "mean", "meanmulti", "meanold", "divergence", "field",
-                           "lcpipeline", "lcrsd", "lccomplete", "lcmean", "lcexternal"})
+                           "lcpipeline", "lcrsd", "lccomplete", "lcmean", "lcexternal", "lccart", "lccartmean"})
     std::filesystem::create_directories(g_out + "/" + kind);
 
   try {
@@ -280,6 +280,30 @@ int main (int argc, char** argv)
       c.smoothing.unit = bitvf::LengthUnit::Coordinate;
       c.nRealizationsMean = m.nRealizationsMean;
       write_search("lcmean", bitvf::findVoidsLightcone(m, skyRandoms, mask, c), "fits");
+    }
+
+    // lccart.ini: a lightcone from Cartesian positions, with IDs, a distance
+    // cut and no distance table, FITS; lccartmean.ini: its mean file, cell
+    // 0.8 mps.
+    {
+      const otswap::io::Table cartTracers =
+        otswap::io::read(data + "/lightcone_cart_tracers.dat", {"x", "y", "z"}, {"id"});
+      const std::vector<double> cartRandoms =
+        otswap::io::read(data + "/lightcone_cart_randoms.dat", {"x", "y", "z"}).values;
+      bitvf::LightconeConfig c = lightcone_config(5);
+      c.cut = {};
+      const bitvf::BitVFResult r = bitvf::runLightconeFromCartesian(cartTracers.values, cartRandoms, mask, c, {},
+                                                                    nullptr, {800., 1050.}, cartTracers.integers);
+      otswap::io::writeDisplacementMean(path("lccart", "displacement_mean_", "fits"), *r.reconstruction);
+      otswap::io::writeDisplacementComplete(path("lccart", "displacement_complete_", "fits"),
+                                            *r.reconstruction, true);
+      write_search("lccart", r.voids, "fits");
+
+      const otswap::Result m = otswap::io::readDisplacementMean(path("lccart", "displacement_mean_", "fits"));
+      bitvf::Config v = search_config();
+      v.divergenceCellSize = 0.8;
+      v.nRealizationsMean = m.nRealizationsMean;
+      write_search("lccartmean", bitvf::findVoidsLightconeFromCartesian(m, cartRandoms, mask, v), "fits");
     }
 
     // field.ini: field.dat with its weights, sigma 1 in coordinate units,

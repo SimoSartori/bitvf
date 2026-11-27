@@ -96,7 +96,7 @@ namespace {
     const std::vector<double>& tracersSky = *in.tracersSky;
     const std::vector<double>& displacement = *in.displacement;
     const std::vector<std::uint8_t>& valid = *in.valid;
-    const otswap::DistanceTable& distances = *in.distances;
+    const otswap::DistanceTable* distances = in.distances;
     bitvf::DivergenceGrid& cells = grid.cells;
     const otswap::MpsProfile& profile = cells.mpsProfile;
     const double s = cells.cellSizeMps;
@@ -165,7 +165,7 @@ namespace {
                                                     cells.cellDistanceMin[u]), cells.cellDistanceMax[u]);
           double mps = 0.;
           try {
-            mps = profile.at(distances.redshiftAt(distance));
+            mps = bitvf::internal::mps_at_distance(profile, distances, distance);
           }
           catch (...) {
 #pragma omp critical(bitvf_lightcone_sweep)
@@ -336,7 +336,7 @@ bitvf::internal::LightconeDivergence bitvf::internal::lightcone_divergence (cons
   const std::vector<std::uint8_t>& inCut = *in.inCut;
   const std::vector<double>& displacement = *in.displacement;
   const std::vector<std::uint8_t>& valid = *in.valid;
-  const otswap::DistanceTable& distances = *in.distances;
+  const otswap::DistanceTable* distances = in.distances;
   DivergenceGrid& cells = grid.cells;
   const std::size_t C = cells.nCells;
 
@@ -357,7 +357,7 @@ bitvf::internal::LightconeDivergence bitvf::internal::lightcone_divergence (cons
     if (!inMask[i] || !inCut[i]) continue;
     double distance = 0.;
     try {
-      distance = distances.distanceAt(tracersSky[3*i+2]);
+      distance = in.radialDistance ? tracersSky[3*i+2] : distances->distanceAt(tracersSky[3*i+2]);
     }
     catch (...) {
 #pragma omp critical(bitvf_lightcone_tracers)

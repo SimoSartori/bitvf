@@ -74,7 +74,8 @@ namespace {
   enum Kind : unsigned { Pipeline = 1, Complete = 2, Mean = 4, Divergence = 8, Any = 15 };
 
   /// The switch a key needs, within the kinds it applies to.
-  enum class Needs { Nothing, PerformRecons, RandomFile, NoDivergenceFile, RejectCrossings, ExternalRandoms };
+  enum class Needs { Nothing, PerformRecons, RandomFile, NoDivergenceFile, RejectCrossings, ExternalRandoms,
+                     SkyInput, CartesianInput };
 
   /// Where a key applies in one geometry: the kinds of run, 0 for none,
   /// and the switch it needs.
@@ -95,20 +96,23 @@ namespace {
   /// Every key, in the order of the typed reads, after the switches.
   const Key kKeys[] = {
     {"geometry",                      {Any, Needs::Nothing},                   {Any, Needs::Nothing}},
+    {"lightcone_input",               kNever,                                  {Any, Needs::Nothing}},
     {"verbosity",                     {Any, Needs::Nothing},                   {Any, Needs::Nothing}},
     {"tracer_file",                   {Pipeline | Divergence, Needs::Nothing}, {Pipeline, Needs::Nothing}},
     {"column_tracer",                 {Pipeline | Divergence, Needs::Nothing}, {Pipeline, Needs::Nothing}},
     {"id_column",                     {Pipeline | Divergence, Needs::Nothing}, {Pipeline, Needs::Nothing}},
     {"random_file",                   {Pipeline, Needs::Nothing},              {kFiles, Needs::Nothing}},
     {"column_random",                 {Pipeline, Needs::RandomFile},           {kFiles, Needs::Nothing}},
-    {"units",                         kNever,                                  {kFiles, Needs::Nothing}},
+    {"units",                         kNever,                                  {kFiles, Needs::SkyInput}},
     {"random_recons_mode",            kNever,                                  {Pipeline, Needs::PerformRecons}},
     {"random_file_recons",            kNever,                                  {Pipeline, Needs::ExternalRandoms}},
     {"delimiter",                     {Pipeline | Divergence, Needs::Nothing}, {kFiles, Needs::Nothing}},
     {"comment",                       {Pipeline | Divergence, Needs::Nothing}, {kFiles, Needs::Nothing}},
     {"veto_mask_filename",            kNever,                                  {kFiles, Needs::Nothing}},
-    {"z_min",                         kNever,                                  {Pipeline, Needs::Nothing}},
-    {"z_max",                         kNever,                                  {Pipeline, Needs::Nothing}},
+    {"z_min",                         kNever,                                  {Pipeline, Needs::SkyInput}},
+    {"z_max",                         kNever,                                  {Pipeline, Needs::SkyInput}},
+    {"d_min",                         kNever,                                  {Pipeline, Needs::CartesianInput}},
+    {"d_max",                         kNever,                                  {Pipeline, Needs::CartesianInput}},
     {"displacement_file",             {Any, Needs::Nothing},                   {Any, Needs::Nothing}},
     {"displacement_mean_file",        {Any, Needs::Nothing},                   {Any, Needs::Nothing}},
     {"divergence_input_file",         {Any, Needs::Nothing},                   kNever},
@@ -156,6 +160,7 @@ namespace {
   /// The switches that decide which keys apply, read before the others.
   struct Switches {
     bool lightcone = false;
+    bool cartesian = false;
     Kind kind = Pipeline;
     std::string inputKey;
     bool performRecons = false;
@@ -203,6 +208,12 @@ namespace {
         if (!run.performRecons) return "does not apply to a run without perform_recons";
         if (run.secondPass != bitvf::SecondPassRandoms::External) return "does not apply to a run without random_recons_mode = external";
         break;
+      case Needs::SkyInput:
+        if (run.cartesian) return "does not apply to a lightcone with lightcone_input = cartesian";
+        break;
+      case Needs::CartesianInput:
+        if (!run.cartesian) return "does not apply to a lightcone with lightcone_input = sky";
+        break;
     }
     return "";
   }
@@ -227,6 +238,8 @@ namespace {
     std::optional<std::string> divergenceFile;
 
     bool degrees = true;
+    otswap::DistanceCut distanceCut;
+    bool cosmology = false;
     std::string maskFile, biasFile, secondRandomFile;
 
     double omegaM = 0., h = 0., w0 = -1., wa = 0.;
@@ -267,7 +280,8 @@ namespace {
     if (lightcone) {
       run.randomFile = f.get<std::string>("random_file");
       run.randomColumns = p.three<std::string>("column_random");
-      run.degrees = p.word("units", {"degrees", "radians"}) == "degrees";
+      if (!switches.cartesian) run.degrees = p.word("units", {"degrees", "radians"}) == "degrees";
+      else run.degrees = false;
       if (switches.secondPass == bitvf::SecondPassRandoms::External)
         run.secondRandomFile = f.get<std::string>("random_file_recons");
     }
@@ -280,7 +294,16 @@ namespace {
       run.comment = f.get<char>("comment", run.comment);
     }
     if (lightcone) run.maskFile = f.get<std::string>("veto_mask_filename");
-    if (lightcone && pipeline) {
+    if (lightcone && pipeline && switches.cartesian) {
+      const std::optional<double> lower = p.optional<double>("d_min");
+      const std::optional<double> upper = p.optional<double>("d_max");
+      if (lower) run.distanceCut.min = *lower;
+      if (upper) run.distanceCut.max = *upper;
+      if (lower && upper && *upper < *lower)
+        p.fail("d_max", p.written("d_max") + " is below d_min, " + p.written("d_min") + ", at line " +
+               p.line("d_min"));
+    }
+    if (lightcone && pipeline && !switches.cartesian) {
       otswap::RedshiftCut& cut = run.lightConfig.cut;
       const std::optional<double> lower = p.optional<double>("z_min");
       const std::optional<double> upper = p.optional<double>("z_max");
@@ -293,7 +316,15 @@ namespace {
     if (!pipeline) run.inputFile = f.get<std::string>(switches.inputKey);
     if (kind == Complete || kind == Mean) run.divergenceFile = p.optional<std::string>("divergence_file");
 
-    if (pipeline && (lightcone || recons)) {
+    run.cosmology = pipeline && (lightcone ? (!switches.cartesian || recons || f.has("Omega_matter") ||
+                                              f.has("little_h"))
+                                           : recons);
+    if (pipeline && lightcone && !run.cosmology)
+      for (const char* key : {"w0", "wa"})
+        if (f.has(key))
+          p.fail(key, "needs Omega_matter and little_h; the cosmology of a Cartesian lightcone is "
+                 "given in full or not at all");
+    if (run.cosmology) {
       run.omegaM = f.get<double>("Omega_matter");
       p.require("Omega_matter", run.omegaM > 0. && run.omegaM <= 1., "in (0, 1]");
       run.h = f.get<double>("little_h");
@@ -438,8 +469,9 @@ namespace {
       }).values;
   }
 
-  /// A sky catalogue of the run, in radians; the columns of the randoms.
-  std::vector<double> read_sky (const Run& run, const std::string& file)
+  /// A catalogue of the run, the columns of the randoms: sky positions in
+  /// radians, or Cartesian positions.
+  std::vector<double> read_positions (const Run& run, const std::string& file)
   {
     std::vector<double> sky = app::call_otswap([&] {
       return otswap::io::read(file, run.randomColumns, run.delimiter, run.comment);
@@ -459,6 +491,8 @@ namespace {
 
     Switches switches;
     switches.lightcone = p.word("geometry", {"box", "lightcone"}) == "lightcone";
+    if (switches.lightcone)
+      switches.cartesian = p.word("lightcone_input", {"sky", "cartesian"}, "sky") == "cartesian";
     std::vector<std::string> given;
     for (const char* key : kInputKeys)
       if (parameters.has(key) && !(switches.lightcone && std::string(key) == "divergence_input_file"))
@@ -537,7 +571,7 @@ namespace {
     auto wrote_twins = [&] (const std::string& prefix) {
       if (lightcone && run.extension == "dat") {
         wrote(otswap_path(prefix, ".mps"));
-        wrote(otswap_path(prefix, ".distances"));
+        if (run.cosmology) wrote(otswap_path(prefix, ".distances"));
       }
     };
     auto write_reconstruction = [&] (const otswap::Result& result, const std::string& zspace) {
@@ -571,7 +605,7 @@ namespace {
         if (lightcone && run.degrees)
           tracers = app::call_otswap([&] { return otswap::skyToRadians(std::move(tracers)); });
         if (run.randomFile)
-          randoms = lightcone ? read_sky(run, *run.randomFile)
+          randoms = lightcone ? read_positions(run, *run.randomFile)
                               : app::call_otswap([&] {
                                   return otswap::io::read(*run.randomFile, run.randomColumns, run.delimiter,
                                                           run.comment);
@@ -580,9 +614,9 @@ namespace {
         bitvf::BitVFResult result;
         if (lightcone) {
           const otswap::Mask mask = app::call_otswap([&] { return otswap::Mask(run.maskFile); });
-          const otswap::DistanceTable distances = app::call_otswap([&] {
-            return otswap::DistanceTable(run.omegaM, run.h, run.w0, run.wa);
-          });
+          std::optional<otswap::DistanceTable> distances;
+          if (run.cosmology)
+            distances.emplace(app::call_otswap([&] { return otswap::DistanceTable(run.omegaM, run.h, run.w0, run.wa); }));
           bitvf::LightconeConfig lc = run.lightConfig;
           std::vector<double> second;
           if (lc.rsd) {
@@ -590,9 +624,12 @@ namespace {
               return otswap::io::readBiasTable(run.biasFile, run.delimiter, run.comment);
             });
             if (switches.secondPass == bitvf::SecondPassRandoms::External)
-              second = read_sky(run, run.secondRandomFile);
+              second = read_positions(run, run.secondRandomFile);
           }
-          result = bitvf::runLightcone(tracers, randoms, mask, distances, lc, second, ids);
+          result = switches.cartesian
+                     ? bitvf::runLightconeFromCartesian(tracers, randoms, mask, lc, second,
+                                                        distances ? &*distances : nullptr, run.distanceCut, ids)
+                     : bitvf::runLightcone(tracers, randoms, mask, *distances, lc, second, ids);
         }
         else if (run.switches.performRecons) {
           const otswap::DistanceTable distances = app::call_otswap([&] {
@@ -622,13 +659,26 @@ namespace {
         });
         if (mean && reconstruction.geometry == otswap::Geometry::Box && !reconstruction.box)
           throw bitvf::Error(run.inputFile + ": the file holds no box limits; write it with otswap 0.3 or later");
+        if (lightcone && reconstruction.geometry == otswap::Geometry::Lightcone) {
+          const bool cartesianFile = !reconstruction.mpsProfile.distance.empty();
+          if (cartesianFile != switches.cartesian)
+            p.fail(run.switches.inputKey,
+                   std::string(cartesianFile ? "the file holds a reconstruction of Cartesian positions, but "
+                                               "lightcone_input is sky"
+                                             : "the file holds a reconstruction of sky positions, but "
+                                               "lightcone_input is cartesian"));
+        }
         if (run.divergenceFile) grid = bitvf::io::readDivergence(*run.divergenceFile);
         bitvf::Config c = config;
         if (mean) c.nRealizationsMean = reconstruction.nRealizationsMean;
         if (lightcone) {
           const otswap::Mask mask = app::call_otswap([&] { return otswap::Mask(run.maskFile); });
-          write_search(bitvf::findVoidsLightcone(reconstruction, read_sky(run, *run.randomFile), mask, c,
-                                                 grid ? &*grid : nullptr), false);
+          const std::vector<double> randoms = read_positions(run, *run.randomFile);
+          write_search(switches.cartesian
+                         ? bitvf::findVoidsLightconeFromCartesian(reconstruction, randoms, mask, c,
+                                                                  grid ? &*grid : nullptr)
+                         : bitvf::findVoidsLightcone(reconstruction, randoms, mask, c, grid ? &*grid : nullptr),
+                       false);
         }
         else
           write_search(bitvf::findVoidsBox(reconstruction, c, grid ? &*grid : nullptr), false);

@@ -58,6 +58,8 @@ namespace {
   };
 
   struct Entry {
+    bool cartesian = false;
+    std::string cutName = "redshift cut";
     std::size_t nTracers = 0;
     unsigned nRealizations = 0;
     std::vector<double> tracersSky;
@@ -110,53 +112,43 @@ namespace {
                              " (from 0), component " + std::to_string(k));
   }
 
-  std::vector<double> sky_of (const std::vector<double>& xyz, const std::string& plural,
-                              const otswap::DistanceTable& distances)
+  std::vector<double> polar_of (const std::vector<double>& xyz, const std::string& plural)
   {
     for (std::size_t i = 0; i < xyz.size() / 3; ++i)
       if (xyz[3*i] == 0. && xyz[3*i+1] == 0. && xyz[3*i+2] == 0.)
         throw bitvf::Error("the " + plural + " hold object " + std::to_string(i) +
                            " (from 0) at the origin, the observer's position, which has no sky position");
-    try {
-      return otswap::toSky(xyz, distances);
+    std::vector<double> rows(xyz.size());
+    const std::int64_t n = (std::int64_t)(xyz.size() / 3);
+#pragma omp parallel for schedule(static)
+    for (std::int64_t i = 0; i < n; ++i) {
+      const std::size_t r = 3 * (std::size_t)i;
+      otswap::pointToSky(xyz[r], xyz[r+1], xyz[r+2], rows[r+2], rows[r], rows[r+1]);
     }
-    catch (const otswap::Error& e) {
-      const std::vector<double>& table = distances.distance();
-      for (std::size_t i = 0; i < xyz.size() / 3; ++i) {
-        const std::vector<double> row {xyz[3*i], xyz[3*i+1], xyz[3*i+2]};
-        bool outside = false;
-        try {
-          otswap::toSky(row, distances);
-        }
-        catch (const otswap::Error&) {
-          outside = true;
-        }
-        if (outside)
-          throw bitvf::Error("the " + plural + " hold a distance of " +
-                             num(std::sqrt(row[0]*row[0] + row[1]*row[1] + row[2]*row[2])) + " for object " +
-                             std::to_string(i) + " (from 0), outside the distance table [" + num(table.front()) +
-                             ", " + num(table.back()) + "]");
-      }
-      std::throw_with_nested(bitvf::Error(std::string("otswap: ") + e.what()));
-    }
+    return rows;
   }
 
   void check_profile (const otswap::MpsProfile& profile, const std::string& fn, const bool ofGrid,
                       const std::string& gridName = "the grid to reuse")
   {
-    const std::vector<double>& z = profile.redshift;
+    const bool byDistance = !profile.distance.empty();
+    const std::vector<double>& z = byDistance ? profile.distance : profile.redshift;
     const std::vector<double>& m = profile.mps;
+    const std::string node = byDistance ? "distance" : "redshift";
     const std::string subject = ofGrid ? (fn.empty() ? "" : fn + ": ") + std::string("the mps profile of ") + gridName
                                        : "the mps profile";
+    if (byDistance && !profile.redshift.empty())
+      throw bitvf::Error((fn.empty() ? "" : fn + ": ") + (ofGrid ? "the profile of " + gridName : std::string("the profile")) +
+                         " holds both redshift and distance nodes");
     if (z.empty() && m.empty())
       throw bitvf::Error(subject + " is empty; it must hold at least one entry");
     if (z.size() != m.size())
-      throw bitvf::Error((fn.empty() ? "" : fn + ": ") + "the redshift and mps lists of " +
+      throw bitvf::Error((fn.empty() ? "" : fn + ": ") + "the " + node + " and mps lists of " +
                          (ofGrid ? "the profile of " + gridName : std::string("the profile")) + " hold " +
                          std::to_string(z.size()) + " and " + std::to_string(m.size()) + " entries");
     for (std::size_t i = 0; i < z.size(); ++i) {
       if (!std::isfinite(z[i]))
-        throw bitvf::Error(subject + " holds a redshift of " + num(z[i]) + " at entry " +
+        throw bitvf::Error(subject + " holds a " + node + " of " + num(z[i]) + " at entry " +
                            std::to_string(i) + " (from 0); it must be finite");
       if (!std::isfinite(m[i]))
         throw bitvf::Error(subject + " holds a mean particle separation of " + num(m[i]) + " at entry " +
@@ -164,8 +156,9 @@ namespace {
     }
     for (std::size_t i = 1; i < z.size(); ++i)
       if (!(z[i] > z[i-1]))
-        throw bitvf::Error(subject + " holds a redshift of " + num(z[i]) + " at entry " + std::to_string(i) +
-                           " (from 0), not above the " + num(z[i-1]) + " before it; the redshifts must increase strictly");
+        throw bitvf::Error(subject + " holds a " + node + " of " + num(z[i]) + " at entry " + std::to_string(i) +
+                           " (from 0), not above the " + num(z[i-1]) + " before it; the " + node +
+                           "s must increase strictly");
     for (std::size_t i = 0; i < m.size(); ++i)
       if (!(m[i] > 0.))
         throw bitvf::Error(subject + " holds a mean particle separation of " + num(m[i]) + " at entry " +
@@ -208,17 +201,23 @@ namespace {
   void compare_profiles (const otswap::MpsProfile& given, const otswap::MpsProfile& grid, const std::string& fn)
   {
     using bitvf::Error;
-    if (given.redshift.size() != grid.redshift.size())
-      throw Error(fn + ": the mps profile given holds " + std::to_string(given.redshift.size()) +
-                  " entries and the grid's " + std::to_string(grid.redshift.size()) + "; pass the grid's profile");
-    for (std::size_t i = 0; i < given.redshift.size(); ++i)
-      for (const bool redshift : {true, false}) {
-        const double a = redshift ? given.redshift[i] : given.mps[i];
-        const double b = redshift ? grid.redshift[i] : grid.mps[i];
+    const bool byDistance = !given.distance.empty();
+    if (byDistance != !grid.distance.empty())
+      throw Error(fn + std::string(": the mps profile given is in ") + (byDistance ? "distance" : "redshift") +
+                  " and the grid's in " + (byDistance ? "redshift" : "distance") + "; pass the grid's profile");
+    const std::vector<double>& givenNodes = byDistance ? given.distance : given.redshift;
+    const std::vector<double>& gridNodes = byDistance ? grid.distance : grid.redshift;
+    if (givenNodes.size() != gridNodes.size())
+      throw Error(fn + ": the mps profile given holds " + std::to_string(givenNodes.size()) +
+                  " entries and the grid's " + std::to_string(gridNodes.size()) + "; pass the grid's profile");
+    for (std::size_t i = 0; i < givenNodes.size(); ++i)
+      for (const bool node : {true, false}) {
+        const double a = node ? givenNodes[i] : given.mps[i];
+        const double b = node ? gridNodes[i] : grid.mps[i];
         if (std::memcmp(&a, &b, sizeof a) != 0)
           throw Error(fn + ": the mps profile given differs from the grid's at entry " + std::to_string(i) +
-                      " (from 0): " + (redshift ? "redshift " : "mps ") + num(a) + " against " + num(b) +
-                      "; pass the grid's profile");
+                      " (from 0): " + (node ? (byDistance ? "distance " : "redshift ") : "mps ") + num(a) +
+                      " against " + num(b) + "; pass the grid's profile");
       }
   }
 
@@ -232,8 +231,7 @@ namespace {
     }
   }
 
-  Selection select_rows (const std::vector<double>& sky, const otswap::Mask& mask,
-                         const otswap::RedshiftCut& cut)
+  Selection select_rows (const std::vector<double>& sky, const otswap::Mask& mask, const double lo, const double hi)
   {
     const std::int64_t n = (std::int64_t)(sky.size() / 3);
     Selection selection;
@@ -246,7 +244,7 @@ namespace {
       const std::size_t r = (std::size_t)i;
       try {
         const bool masked = !mask.allows(sky[3*r], sky[3*r+1]);
-        const bool cutOut = !(sky[3*r+2] >= cut.min && sky[3*r+2] <= cut.max);
+        const bool cutOut = !(sky[3*r+2] >= lo && sky[3*r+2] <= hi);
         if (masked) {
           selection.inMask[r] = 0;
           ++outsideMask;
@@ -299,38 +297,54 @@ namespace {
     entry.nRandoms = entry.randomsSky.size() / 3;
   }
 
-  std::string left_out (const std::size_t outsideMask, const std::size_t outsideCut)
+  std::string left_out (const std::size_t outsideMask, const std::size_t outsideCut,
+                        const std::string& cutName = "redshift cut")
   {
     return std::to_string(outsideMask) + " lie on unobserved pixels and " + std::to_string(outsideCut) +
-           " outside the redshift cut";
+           " outside the " + cutName;
   }
 
   void report_selection (const bitvf::internal::Report& report, const std::string& plural, const std::size_t total,
-                         const Selection& selection, const bool boundedCut)
+                         const Selection& selection, const bool boundedCut, const std::string& cutName)
   {
     if (!report.normal()) return;
     const std::size_t kept = total - selection.outsideMask - selection.outsideCut;
     std::ostringstream out = bitvf::internal::Report::line();
     out << "kept " << kept << " of " << total << (total == 1 ? " " + plural.substr(0, plural.size() - 1) + ": " : " " + plural + ": ")
         << selection.outsideMask << " on unobserved pixels";
-    if (boundedCut) out << ", " << selection.outsideCut << " outside the redshift cut";
+    if (boundedCut) out << ", " << selection.outsideCut << " outside the " << cutName;
     report.write(out.str());
   }
 
-  otswap::RedshiftCut check_reconstruction (const otswap::Result& rec, const otswap::Mask& mask,
-                                             const bitvf::DivergenceGrid* grid, const bool builder)
+  struct ResultCuts {
+    otswap::RedshiftCut redshift;
+    otswap::DistanceCut distance;
+  };
+
+  ResultCuts check_reconstruction (const otswap::Result& rec, const otswap::Mask& mask,
+                                   const bitvf::DivergenceGrid* grid, const bool builder, const bool cartesian)
   {
     using bitvf::Error;
-    const std::string fn = builder ? "lightconeGrid" : "findVoidsLightcone";
+    const std::string fn = std::string(builder ? "lightconeGrid" : "findVoidsLightcone") +
+                           (cartesian ? "FromCartesian" : "");
 
     if (rec.geometry != otswap::Geometry::Lightcone)
       throw Error(fn + ": the reconstruction is not a lightcone result; use " + (builder ? "boxGrid" : "findVoidsBox"));
+    if (!cartesian && !rec.mpsProfile.distance.empty())
+      throw Error(fn + ": the reconstruction is a Cartesian result (its mps profile is in distance); use " +
+                  (builder ? "lightconeGridFromCartesian" : "findVoidsLightconeFromCartesian") +
+                  " with Cartesian randoms");
+    if (cartesian && !rec.mpsProfile.redshift.empty())
+      throw Error(fn + ": the reconstruction is a sky result (its mps profile is in redshift); use " +
+                  (builder ? "lightconeGrid" : "findVoidsLightcone") + " with sky randoms");
 
+    const bool noProfile = rec.mpsProfile.redshift.empty() && rec.mpsProfile.distance.empty() &&
+                           rec.mpsProfile.mps.empty();
     std::vector<std::string> missing;
-    if (rec.tracersSky.empty()) missing.push_back("tracersSky");
-    if (!rec.distances) missing.push_back("distances");
-    if (grid == nullptr && rec.mpsProfile.redshift.empty() && rec.mpsProfile.mps.empty())
-      missing.push_back("mpsProfile");
+    if (cartesian && rec.tracers.empty()) missing.push_back("tracers");
+    if (!cartesian && rec.tracersSky.empty()) missing.push_back("tracersSky");
+    if (!cartesian && !rec.distances) missing.push_back("distances");
+    if (grid == nullptr && noProfile) missing.push_back("mpsProfile");
     if (!missing.empty()) {
       std::string list = missing[0];
       for (std::size_t i = 1; i < missing.size(); ++i)
@@ -350,9 +364,11 @@ namespace {
         throw Error(malformed + name + " holds " + std::to_string(size) + " entries for " +
                     std::to_string(R) + " realizations of " + std::to_string(N) + " objects");
     };
-    check_size(rec.tracersSky.size(), 3 * N, "tracersSky", false);
+    if (cartesian) check_size(rec.tracers.size(), 3 * N, "tracers", false);
+    else check_size(rec.tracersSky.size(), 3 * N, "tracersSky", false);
     check_size(rec.outsideMask.size(), N, "outsideMask", true);
     check_size(rec.outsideRedshiftCut.size(), N, "outsideRedshiftCut", true);
+    check_size(rec.outsideDistanceCut.size(), N, "outsideDistanceCut", true);
 
     if (rec.filteredNside != 0 && rec.filteredNside != mask.nside())
       throw Error(fn + ": the reconstruction was filtered against a mask of NSIDE " +
@@ -360,36 +376,46 @@ namespace {
                   " (otswap::Result::filteredNside), and the mask given has NSIDE " + std::to_string(mask.nside()) +
                   "; the two must agree");
 
-    otswap::RedshiftCut cut;
-    if (rec.selection.redshiftCut) {
-      cut = *rec.selection.redshiftCut;
+    ResultCuts cuts;
+    if (!cartesian && rec.selection.redshiftCut) {
+      const otswap::RedshiftCut& cut = cuts.redshift = *rec.selection.redshiftCut;
       if (std::isnan(cut.min) || std::isnan(cut.max) || cut.min > cut.max)
         throw Error(malformed + "its redshift cut (otswap::Result::selection) is [" + num(cut.min) + ", " +
                     num(cut.max) + "]");
     }
-    return cut;
+    if (cartesian && rec.selection.distanceCut) {
+      const otswap::DistanceCut& cut = cuts.distance = *rec.selection.distanceCut;
+      if (std::isnan(cut.min) || std::isnan(cut.max) || cut.min > cut.max)
+        throw Error(malformed + "its distance cut (otswap::Result::selection) is [" + num(cut.min) + ", " +
+                    num(cut.max) + "]");
+    }
+    return cuts;
   }
 
   Entry check_entry (const std::vector<double>* tracers, const std::vector<double>& tracersSky,
                      const std::vector<double>& displacement, const std::vector<std::uint8_t>& valid,
                      const std::vector<double>* randoms, const std::vector<double>& randomsSky,
-                     const otswap::Mask& mask, const otswap::DistanceTable& distances,
+                     const otswap::Mask& mask, const otswap::DistanceTable* distances,
                      const otswap::MpsProfile& mps, const bitvf::Config& config,
-                     const otswap::RedshiftCut& cut, const std::vector<std::int64_t>& ids,
+                     const otswap::RedshiftCut& redshiftCut, const otswap::DistanceCut& distanceCut,
+                     const std::vector<std::int64_t>& ids,
                      const bitvf::DivergenceGrid* grid, const otswap::Result* rec, const std::string& fn,
                      const bool withDisplacement, const bitvf::internal::Report& report)
   {
     using bitvf::Error;
 
     const bool cartesian = randoms != nullptr;
+    const std::string cutName = cartesian ? "distance cut" : "redshift cut";
+    const double cutMin = cartesian ? distanceCut.min : redshiftCut.min;
+    const double cutMax = cartesian ? distanceCut.max : redshiftCut.max;
     std::vector<double> tracersConverted, randomsConverted;
     if (cartesian) {
       check_sky(*tracers, "tracers", fn);
       check_sky(*randoms, "randoms", fn);
       check_finite_rows(*tracers, "tracers");
       check_finite_rows(*randoms, "randoms");
-      tracersConverted = sky_of(*tracers, "tracers", distances);
-      randomsConverted = sky_of(*randoms, "randoms", distances);
+      tracersConverted = polar_of(*tracers, "tracers");
+      randomsConverted = polar_of(*randoms, "randoms");
     }
     const std::vector<double>& tSky = cartesian ? tracersConverted : tracersSky;
     const std::vector<double>& rSky = cartesian ? randomsConverted : randomsSky;
@@ -399,8 +425,8 @@ namespace {
 
     const std::size_t R = withDisplacement ? bitvf::internal::check_displacement_shape(displacement, valid, N, fn) : 0;
 
-    if (std::isnan(cut.min) || std::isnan(cut.max) || cut.min > cut.max)
-      throw Error("the redshift cut is [" + num(cut.min) + ", " + num(cut.max) +
+    if (std::isnan(cutMin) || std::isnan(cutMax) || cutMin > cutMax)
+      throw Error("the " + cutName + " is [" + num(cutMin) + ", " + num(cutMax) +
                   "]; neither bound may be NaN and the lower bound must not exceed the upper one");
 
     const bool readProfile = rec == nullptr || grid == nullptr;
@@ -411,11 +437,16 @@ namespace {
       check_grid(*grid, fn, "the grid to reuse");
       if (rec == nullptr) compare_profiles(mps, grid->mpsProfile, fn);
     }
+    if (distances == nullptr && (grid != nullptr ? grid->mpsProfile : mps).distance.empty())
+      throw Error(std::string(grid != nullptr ? "the mps profile of the grid to reuse" : "the mps profile") +
+                  " is in redshift and no distance table is given; a profile in redshift needs one");
 
     check_sky_rows(tSky, "tracers", rec == nullptr ? "" : fn);
     check_sky_rows(rSky, "randoms", "");
 
     Entry entry;
+    entry.cartesian = cartesian;
+    entry.cutName = cutName;
     entry.nTracers = N;
     entry.nRealizations = (unsigned)R;
     entry.nRandomsGiven = M;
@@ -424,26 +455,28 @@ namespace {
     std::vector<double> randomsFolded = rSky;
     fold_right_ascension(randomsFolded);
 
-    if (rec == nullptr) entry.tracerSelection = select_rows(entry.tracersSky, mask, cut);
+    if (rec == nullptr) entry.tracerSelection = select_rows(entry.tracersSky, mask, cutMin, cutMax);
     else {
       Selection& selection = entry.tracerSelection;
-      selection = select_rows(entry.tracersSky, mask, otswap::RedshiftCut{});
+      constexpr double kInfinity = std::numeric_limits<double>::infinity();
+      selection = select_rows(entry.tracersSky, mask, -kInfinity, kInfinity);
       for (std::size_t i = 0; i < rec->outsideMask.size(); ++i)
         if (rec->outsideMask[i] && selection.inMask[i])
           throw Error(fn + ": the mask given allows object " + std::to_string(i) +
                       " (from 0) of tracers, which the reconstruction excluded as outside its mask (Result::outsideMask); "
                       "the mask must not be more permissive than the reconstruction's");
-      for (std::size_t i = 0; i < rec->outsideRedshiftCut.size(); ++i)
-        if (rec->outsideRedshiftCut[i]) {
+      const std::vector<std::uint8_t>& outsideCut = cartesian ? rec->outsideDistanceCut : rec->outsideRedshiftCut;
+      for (std::size_t i = 0; i < outsideCut.size(); ++i)
+        if (outsideCut[i]) {
           selection.inCut[i] = 0;
           if (selection.inMask[i]) ++selection.outsideCut;
         }
     }
-    entry.randomSelection = select_rows(randomsFolded, mask, cut);
+    entry.randomSelection = select_rows(randomsFolded, mask, cutMin, cutMax);
 
     const Selection& ts = entry.tracerSelection;
-    check_usable(entry.tracersSky, ts, distances, "tracers");
-    if (rec != nullptr)
+    if (!cartesian) check_usable(entry.tracersSky, ts, *distances, "tracers");
+    if (rec != nullptr && !cartesian)
       for (std::size_t i = 0; i < N; ++i) {
         if (!ts.inMask[i] || !ts.inCut[i]) continue;
         for (std::size_t k = 0; k < 3; ++k)
@@ -451,7 +484,7 @@ namespace {
             throw Error(fn + ": the reconstruction's tracers hold a non-finite value for object " +
                         std::to_string(i) + " (from 0), component " + std::to_string(k));
       }
-    check_usable(randomsFolded, entry.randomSelection, distances, "randoms");
+    if (!cartesian) check_usable(randomsFolded, entry.randomSelection, *distances, "randoms");
 
     const std::int64_t rows = (std::int64_t)(R * N);
     std::size_t nValid = 0, nRead = 0, firstNonFinite = kNone;
@@ -484,16 +517,16 @@ namespace {
     const std::size_t keptTracers = N - ts.outsideMask - ts.outsideCut;
     if (keptTracers == 0)
       throw Error("no tracer is left to read: of " + std::to_string(N) + " tracers, " +
-                  left_out(ts.outsideMask, ts.outsideCut));
+                  left_out(ts.outsideMask, ts.outsideCut, cutName));
     if (withDisplacement && nRead == 0)
       throw Error("no valid displacement is left to read: of " + std::to_string(nValid) +
-                  " valid displacements, none belongs to a tracer on an observed pixel inside the redshift cut (" +
-                  left_out(ts.outsideMask, ts.outsideCut) + ")");
+                  " valid displacements, none belongs to a tracer on an observed pixel inside the " + cutName + " (" +
+                  left_out(ts.outsideMask, ts.outsideCut, cutName) + ")");
 
     const Selection& rs = entry.randomSelection;
     if (M - rs.outsideMask - rs.outsideCut == 0)
       throw Error("no random is left: of " + std::to_string(M) + " randoms, " +
-                  left_out(rs.outsideMask, rs.outsideCut));
+                  left_out(rs.outsideMask, rs.outsideCut, cutName));
 
     keep_randoms(entry, randomsFolded, randoms);
 
@@ -508,7 +541,7 @@ namespace {
       kept.reserve(3 * keptTracers);
       for (std::size_t i = 0; i < N; ++i)
         if (ts.inMask[i] && ts.inCut[i]) kept.insert(kept.end(), entry.tracersSky.begin() + 3*i, entry.tracersSky.begin() + 3*i + 3);
-      const std::vector<double> converted = bitvf::internal::call_otswap([&] { return otswap::toCartesian(kept, distances); });
+      const std::vector<double> converted = bitvf::internal::call_otswap([&] { return otswap::toCartesian(kept, *distances); });
       entry.tracers.assign(3 * N, std::numeric_limits<double>::quiet_NaN());
       std::size_t j = 0;
       for (std::size_t i = 0; i < N; ++i)
@@ -518,19 +551,19 @@ namespace {
         }
     }
     if (randoms == nullptr)
-      entry.randoms = bitvf::internal::call_otswap([&] { return otswap::toCartesian(entry.randomsSky, distances); });
+      entry.randoms = bitvf::internal::call_otswap([&] { return otswap::toCartesian(entry.randomsSky, *distances); });
 
     entry.counts.tracers = N;
     entry.counts.tracersOutsideMask = ts.outsideMask;
-    entry.counts.tracersOutsideRedshiftCut = ts.outsideCut;
+    (cartesian ? entry.counts.tracersOutsideDistanceCut : entry.counts.tracersOutsideRedshiftCut) = ts.outsideCut;
     entry.counts.randoms = entry.nRandoms;
     entry.counts.randomsOutsideMask = rs.outsideMask;
-    entry.counts.randomsOutsideRedshiftCut = rs.outsideCut;
+    (cartesian ? entry.counts.randomsOutsideDistanceCut : entry.counts.randomsOutsideRedshiftCut) = rs.outsideCut;
     entry.counts.displacements = nValid;
 
-    const bool boundedCut = std::isfinite(cut.min) || std::isfinite(cut.max);
-    report_selection(report, "tracers", N, ts, boundedCut);
-    report_selection(report, "randoms", M, rs, boundedCut);
+    const bool boundedCut = std::isfinite(cutMin) || std::isfinite(cutMax);
+    report_selection(report, "tracers", N, ts, boundedCut, cutName);
+    report_selection(report, "randoms", M, rs, boundedCut, cutName);
     if (report.detailed()) {
       std::ostringstream out = bitvf::internal::Report::line();
       out << "checked " << N << (N == 1 ? " tracer, " : " tracers, ") << M << (M == 1 ? " random and " : " randoms and ")
@@ -538,17 +571,18 @@ namespace {
       report.write(out.str());
     }
     if (report.detailed() && readProfile) {
+      const std::vector<double>& nodes = mps.distance.empty() ? mps.redshift : mps.distance;
       std::ostringstream profile = bitvf::internal::Report::line();
-      profile << "mps profile of " << mps.redshift.size() << (mps.redshift.size() == 1 ? " entry" : " entries")
-              << " over redshifts [" << mps.redshift.front() << ", " << mps.redshift.back()
-              << (rec == nullptr ? "] (given)" : "] (from the reconstruction)");
+      profile << "mps profile of " << nodes.size() << (nodes.size() == 1 ? " entry" : " entries")
+              << (mps.distance.empty() ? " over redshifts [" : " over distances [") << nodes.front() << ", "
+              << nodes.back() << (rec == nullptr ? "] (given)" : "] (from the reconstruction)");
       report.write(profile.str());
     }
     return entry;
   }
 
   bitvf::internal::LightconeGrid entry_grid (Entry& entry, const otswap::Mask& mask,
-                                             const otswap::DistanceTable& distances, const otswap::MpsProfile& mps,
+                                             const otswap::DistanceTable* distances, const otswap::MpsProfile& mps,
                                              const std::optional<double>& divergenceCellSize,
                                              const bitvf::DivergenceGrid* grid, const std::string& fn,
                                              bitvf::internal::Report& report)
@@ -561,14 +595,27 @@ namespace {
     if (grid == nullptr) {
       const bitvf::internal::LightconeExtent extent =
         bitvf::internal::lightcone_extent(entry.tracersSky, entry.tracerSelection.inMask, entry.tracerSelection.inCut,
-                                          entry.randomsSky, distances);
-      for (const double z : {extent.redshiftMin, extent.redshiftMax}) {
+                                          entry.randomsSky, entry.cartesian ? nullptr : distances);
+      const bool byDistance = !mps.distance.empty();
+      double lo = byDistance ? extent.distanceMin : extent.redshiftMin;
+      double hi = byDistance ? extent.distanceMax : extent.redshiftMax;
+      if (!byDistance && entry.cartesian) {
+        const std::vector<double>& table = distances->distance();
+        for (const double d : {extent.distanceMin, extent.distanceMax})
+          if (!(d >= table.front() && d <= table.back()))
+            throw Error("the tracers and randoms reach a distance of " + num(d) + ", outside the distance table [" +
+                        num(table.front()) + ", " + num(table.back()) + "]; a profile in redshift needs the table "
+                        "to cover them");
+        lo = bitvf::internal::call_otswap([&] { return distances->redshiftAt(extent.distanceMin); });
+        hi = bitvf::internal::call_otswap([&] { return distances->redshiftAt(extent.distanceMax); });
+      }
+      for (const double v : {lo, hi}) {
         try {
-          mps.at(z);
+          mps.at(v);
         }
         catch (const otswap::Error&) {
-          throw Error("the mps profile is not positive at redshift " + num(z) + " (tracers and randoms span [" +
-                      num(extent.redshiftMin) + ", " + num(extent.redshiftMax) + "])");
+          throw Error(std::string("the mps profile is not positive at ") + (byDistance ? "distance " : "redshift ") +
+                      num(v) + " (tracers and randoms span [" + num(lo) + ", " + num(hi) + "])");
         }
       }
       record.geometry = otswap::Geometry::Lightcone;
@@ -606,7 +653,7 @@ namespace {
     for (std::int64_t i = 0; i < nRandoms; ++i) {
       const std::size_t r = (std::size_t)i;
       try {
-        const double d = distances.distanceAt(entry.randomsSky[3*r+2]);
+        const double d = entry.cartesian ? entry.randomsSky[3*r+2] : distances->distanceAt(entry.randomsSky[3*r+2]);
         if (bitvf::internal::lightcone_cell(lc, d, entry.randomsSky[3*r], entry.randomsSky[3*r+1]) < 0) {
           inGrid[r] = 0;
           ++outsideGrid;
@@ -644,7 +691,7 @@ namespace {
     const Selection& rs = entry.randomSelection;
     if (entry.nRandoms == 0)
       throw Error("no random is left: of " + std::to_string(entry.nRandomsGiven) + " randoms, " +
-                  left_out(rs.outsideMask, rs.outsideCut) + ", " + std::to_string(outsideGrid) +
+                  left_out(rs.outsideMask, rs.outsideCut, entry.cutName) + ", " + std::to_string(outsideGrid) +
                   (grid == nullptr ? " outside the grid" : " outside the reused grid"));
     if (entry.nRandoms > std::numeric_limits<unsigned>::max())
       throw Error("the search reads " + std::to_string(entry.nRandoms) + " randoms, more than " +
@@ -668,8 +715,11 @@ namespace {
       std::size_t masked = 0;
       for (const std::uint8_t m : lc.cells.masked) masked += m;
       std::ostringstream out = Report::line();
-      out << "grid: " << masked << " of " << lc.cells.nCells << " cells masked, redshifts [" << lc.redshiftFirstEdge
-          << ", " << lc.redshiftLastEdge << "] from the first to the last edge, smallest mps " << lc.mpsMin;
+      out << "grid: " << masked << " of " << lc.cells.nCells << " cells masked, ";
+      if (std::isnan(lc.redshiftFirstEdge) || std::isnan(lc.redshiftLastEdge))
+        out << "distances [" << lc.shellEdge.front() << ", " << lc.shellEdge.back() << "]";
+      else out << "redshifts [" << lc.redshiftFirstEdge << ", " << lc.redshiftLastEdge << "]";
+      out << " from the first to the last edge, smallest mps " << lc.mpsMin;
       report.write(out.str());
     }
     return lc;
@@ -697,16 +747,18 @@ bitvf::Result bitvf::internal::runLightcone (const std::vector<double>* tracers,
                                              const std::vector<double>& displacement,
                                              const std::vector<std::uint8_t>& valid,
                                              const std::vector<double>* randoms, const std::vector<double>& randomsSky,
-                                             const otswap::Mask& mask, const otswap::DistanceTable& distances,
+                                             const otswap::Mask& mask, const otswap::DistanceTable* distances,
                                              const otswap::MpsProfile& mps, const Config& config,
                                              const otswap::RedshiftCut& redshiftCut,
+                                             const otswap::DistanceCut& distanceCut,
                                              const std::vector<std::int64_t>& ids, const DivergenceGrid* grid,
                                              const otswap::Result* reconstruction)
 {
-  const std::string fn = "findVoidsLightcone";
+  const std::string fn = randoms != nullptr && reconstruction != nullptr ? "findVoidsLightconeFromCartesian"
+                                                                         : "findVoidsLightcone";
   Report report(config.verbosity, config.log);
   Entry entry = check_entry(tracers, tracersSky, displacement, valid, randoms, randomsSky, mask, distances,
-                            mps, config, redshiftCut, ids, grid, reconstruction, fn, true, report);
+                            mps, config, redshiftCut, distanceCut, ids, grid, reconstruction, fn, true, report);
   LightconeGrid lc = entry_grid(entry, mask, distances, mps, config.divergenceCellSize, grid, fn, report);
   const std::vector<double> sigmaShell = lightcone_sigma(config.smoothing, lc);
 
@@ -715,11 +767,12 @@ bitvf::Result bitvf::internal::runLightcone (const std::vector<double>* tracers,
   sweep.nRealizations = entry.nRealizations;
   sweep.tracers = &entry.tracers;
   sweep.tracersSky = &entry.tracersSky;
+  sweep.radialDistance = entry.cartesian;
   sweep.inMask = &entry.tracerSelection.inMask;
   sweep.inCut = &entry.tracerSelection.inCut;
   sweep.displacement = &displacement;
   sweep.valid = &valid;
-  sweep.distances = &distances;
+  sweep.distances = distances;
   sweep.reusedGrid = grid != nullptr;
   const LightconeDivergence div = lightcone_divergence(sweep, lc);
   entry.counts.tracersOutsideGrid = div.nOutsideGrid;
@@ -728,8 +781,9 @@ bitvf::Result bitvf::internal::runLightcone (const std::vector<double>* tracers,
   for (std::size_t i = 0; i < entry.nTracers; ++i)
     if (div.cell[i] >= 0 && lc.cells.masked[(std::size_t)div.cell[i]]) ++entry.counts.tracersInMaskedCells;
 
+  const std::size_t tracersOutsideCut = entry.counts.tracersOutsideRedshiftCut + entry.counts.tracersOutsideDistanceCut;
   if (grid != nullptr && report.normal()) {
-    const std::size_t kept = entry.nTracers - entry.counts.tracersOutsideMask - entry.counts.tracersOutsideRedshiftCut;
+    const std::size_t kept = entry.nTracers - entry.counts.tracersOutsideMask - tracersOutsideCut;
     std::ostringstream out = Report::line();
     out << "kept " << kept - div.nOutsideGrid << " of " << kept << (kept == 1 ? " tracer: " : " tracers: ")
         << div.nOutsideGrid << " outside the reused grid";
@@ -797,7 +851,7 @@ bitvf::Result bitvf::internal::runLightcone (const std::vector<double>* tracers,
   {
     std::vector<double> read;
     read.reserve(3 * (entry.nTracers - entry.counts.tracersOutsideMask -
-                      entry.counts.tracersOutsideRedshiftCut - div.nOutsideGrid));
+                      tracersOutsideCut - div.nOutsideGrid));
     for (std::size_t i = 0; i < entry.nTracers; ++i)
       if (div.cell[i] >= 0) read.insert(read.end(), entry.tracers.begin() + 3*i, entry.tracers.begin() + 3*i + 3);
     lightcone_densities(lc, basins, read, entry.randoms, voids, overdense);
@@ -815,9 +869,10 @@ bitvf::Result bitvf::internal::runLightcone (const std::vector<double>* tracers,
   result.outsideGrid = div.outsideGrid;
   result.mpsProfile = lc.cells.mpsProfile;
   result.maskNside = mask.nside();
-  result.redshiftCut = redshiftCut;
-  result.distances = reconstruction != nullptr ? reconstruction->distances
-                                               : std::make_shared<const otswap::DistanceTable>(distances);
+  if (entry.cartesian) result.distanceCut = distanceCut;
+  else result.redshiftCut = redshiftCut;
+  if (reconstruction != nullptr) result.distances = reconstruction->distances;
+  else if (distances != nullptr) result.distances = std::make_shared<const otswap::DistanceTable>(*distances);
   result.counts = entry.counts;
   if (report.detailed()) {
     std::ostringstream out = Report::line();
@@ -876,7 +931,7 @@ bitvf::Result bitvf::internal::runLightcone (const std::vector<double>* tracers,
     out << " from " << counts.tracers << (counts.tracers == 1 ? " tracer " : " tracers ");
     Report::time(out, result.elapsedSeconds);
     out << "; "
-        << counts.tracers - counts.tracersOutsideMask - counts.tracersOutsideRedshiftCut - counts.tracersOutsideGrid -
+        << counts.tracers - counts.tracersOutsideMask - tracersOutsideCut - counts.tracersOutsideGrid -
            counts.tracersUsed
         << " without a valid displacement";
     report.write(out.str());
@@ -907,8 +962,8 @@ bitvf::internal::PipelineSelection bitvf::internal::check_pipeline_sky (const st
   std::vector<double> tSky = tracersSky, rSky = randomsSky;
   fold_right_ascension(tSky);
   fold_right_ascension(rSky);
-  const Selection ts = select_rows(tSky, mask, cut);
-  const Selection rs = select_rows(rSky, mask, cut);
+  const Selection ts = select_rows(tSky, mask, cut.min, cut.max);
+  const Selection rs = select_rows(rSky, mask, cut.min, cut.max);
   check_usable(tSky, ts, distances, "tracers");
   check_usable(rSky, rs, distances, "randoms");
   if (M - rs.outsideMask - rs.outsideCut == 0)
@@ -943,7 +998,7 @@ bitvf::internal::ExternalSelection bitvf::internal::select_external_randoms (con
   check_sky_rows(sky, "second-pass randoms", "");
   std::vector<double> folded = sky;
   fold_right_ascension(folded);
-  const Selection s = select_rows(folded, mask, cut);
+  const Selection s = select_rows(folded, mask, cut.min, cut.max);
   const double lo = distances.minRedshift(), hi = distances.maxRedshift();
   ExternalSelection out;
   out.nGiven = E;
@@ -983,19 +1038,117 @@ std::vector<std::size_t> bitvf::internal::external_in_grid (const std::vector<do
 // ============================================================================
 
 
+bitvf::internal::PipelineSelection bitvf::internal::check_pipeline_cartesian (const std::vector<double>& tracers,
+                                                                              const std::vector<double>& randoms,
+                                                                              const otswap::Mask& mask,
+                                                                              const otswap::DistanceCut& cut,
+                                                                              const std::vector<std::int64_t>& ids,
+                                                                              const std::string& fn)
+{
+  const std::size_t N = check_sky(tracers, "tracers", fn);
+  const std::size_t M = check_sky(randoms, "randoms", fn);
+  if (std::isnan(cut.min) || std::isnan(cut.max) || cut.min > cut.max)
+    throw Error("the distance cut is [" + num(cut.min) + ", " + num(cut.max) +
+                "]; neither bound may be NaN and the lower bound must not exceed the upper one");
+  check_ids(ids, N, fn, false);
+  check_finite_rows(tracers, "tracers");
+  check_finite_rows(randoms, "randoms");
+  const std::vector<double> tSky = polar_of(tracers, "tracers");
+  const std::vector<double> rSky = polar_of(randoms, "randoms");
+  const Selection ts = select_rows(tSky, mask, cut.min, cut.max);
+  const Selection rs = select_rows(rSky, mask, cut.min, cut.max);
+  if (M - rs.outsideMask - rs.outsideCut == 0)
+    throw Error("no random is left: of " + std::to_string(M) + " randoms, " +
+                left_out(rs.outsideMask, rs.outsideCut, "distance cut"));
+
+  PipelineSelection out;
+  out.inMask = ts.inMask;
+  out.inCut = ts.inCut;
+  out.tracersOutsideMask = ts.outsideMask;
+  out.tracersOutsideDistanceCut = ts.outsideCut;
+  out.distance.reserve(N - ts.outsideMask - ts.outsideCut);
+  for (std::size_t i = 0; i < N; ++i)
+    if (ts.inMask[i] && ts.inCut[i]) out.distance.push_back(tSky[3*i+2]);
+  out.nRandomsKept = M - rs.outsideMask - rs.outsideCut;
+  out.randomRows.reserve(out.nRandomsKept);
+  for (std::size_t i = 0; i < M; ++i)
+    if (rs.inMask[i] && rs.inCut[i]) out.randomRows.push_back(i);
+  return out;
+}
+
+
+// ============================================================================
+
+
+bitvf::internal::ExternalSelection bitvf::internal::select_external_randoms_cartesian (
+  const std::vector<double>& randoms, const otswap::Mask& mask, const otswap::DistanceCut& cut, const std::string& fn)
+{
+  const std::size_t E = check_sky(randoms, "randomsSecondPass", fn);
+  check_finite_rows(randoms, "second-pass randoms");
+  const std::vector<double> sky = polar_of(randoms, "second-pass randoms");
+  const Selection s = select_rows(sky, mask, cut.min, cut.max);
+  ExternalSelection out;
+  out.nGiven = E;
+  out.outsideMask = s.outsideMask;
+  out.outsideCut = s.outsideCut;
+  for (std::size_t i = 0; i < E; ++i)
+    if (s.inMask[i] && s.inCut[i]) out.rows.push_back(i);
+  if (out.rows.empty())
+    throw Error("no second-pass random is left: of " + std::to_string(E) + " randoms, " +
+                left_out(s.outsideMask, s.outsideCut, "distance cut"));
+  return out;
+}
+
+std::vector<std::size_t> bitvf::internal::external_in_grid_cartesian (const std::vector<double>& randoms,
+                                                                      const std::vector<std::size_t>& rows,
+                                                                      const LightconeGrid& grid)
+{
+  std::vector<std::size_t> inside;
+  inside.reserve(rows.size());
+  for (const std::size_t r : rows) {
+    double d, ra, dec;
+    otswap::pointToSky(randoms[3*r], randoms[3*r+1], randoms[3*r+2], d, ra, dec);
+    if (lightcone_cell(grid, d, ra, dec) >= 0) inside.push_back(r);
+  }
+  return inside;
+}
+
+
+// ============================================================================
+
+
 bitvf::DivergenceGrid bitvf::lightconeGrid (const otswap::Result& reconstruction, const std::vector<double>& randomsSky,
                                             const otswap::Mask& mask, const std::optional<double> divergenceCellSize)
 {
   const std::string fn = "lightconeGrid";
-  const otswap::RedshiftCut cut = check_reconstruction(reconstruction, mask, nullptr, true);
+  const ResultCuts cuts = check_reconstruction(reconstruction, mask, nullptr, true, false);
   const otswap::Result& rec = reconstruction;
   Config config;
   config.verbosity = otswap::Verbosity::Silent;
   config.divergenceCellSize = divergenceCellSize;
   internal::Report report(config.verbosity, nullptr);
   Entry entry = check_entry(&rec.tracers, rec.tracersSky, rec.displacement, rec.valid, nullptr, randomsSky, mask,
-                            *rec.distances, rec.mpsProfile, config, cut, rec.ids, nullptr, &rec, fn, true, report);
-  const internal::LightconeGrid lc = entry_grid(entry, mask, *rec.distances, rec.mpsProfile,
+                            rec.distances.get(), rec.mpsProfile, config, cuts.redshift, {}, rec.ids, nullptr, &rec,
+                            fn, true, report);
+  const internal::LightconeGrid lc = entry_grid(entry, mask, rec.distances.get(), rec.mpsProfile,
+                                                divergenceCellSize, nullptr, fn, report);
+  return defining_fields(lc.cells);
+}
+
+bitvf::DivergenceGrid bitvf::lightconeGridFromCartesian (const otswap::Result& reconstruction,
+                                                         const std::vector<double>& randoms, const otswap::Mask& mask,
+                                                         const std::optional<double> divergenceCellSize)
+{
+  const std::string fn = "lightconeGridFromCartesian";
+  const ResultCuts cuts = check_reconstruction(reconstruction, mask, nullptr, true, true);
+  const otswap::Result& rec = reconstruction;
+  Config config;
+  config.verbosity = otswap::Verbosity::Silent;
+  config.divergenceCellSize = divergenceCellSize;
+  internal::Report report(config.verbosity, nullptr);
+  Entry entry = check_entry(&rec.tracers, {}, rec.displacement, rec.valid, &randoms, {}, mask, rec.distances.get(),
+                            rec.mpsProfile, config, {}, cuts.distance, rec.ids, nullptr, &rec, fn, true, report);
+  const internal::LightconeGrid lc = entry_grid(entry, mask, rec.distances.get(), rec.mpsProfile,
                                                 divergenceCellSize, nullptr, fn, report);
   return defining_fields(lc.cells);
 }
@@ -1014,8 +1167,26 @@ bitvf::DivergenceGrid bitvf::lightconeGrid (const std::vector<double>& tracersSk
   config.verbosity = otswap::Verbosity::Silent;
   config.divergenceCellSize = divergenceCellSize;
   internal::Report report(config.verbosity, nullptr);
-  Entry entry = check_entry(nullptr, tracersSky, {}, {}, nullptr, randomsSky, mask, distances, mps, config,
-                            redshiftCut, {}, nullptr, nullptr, fn, false, report);
+  Entry entry = check_entry(nullptr, tracersSky, {}, {}, nullptr, randomsSky, mask, &distances, mps, config,
+                            redshiftCut, {}, {}, nullptr, nullptr, fn, false, report);
+  const internal::LightconeGrid lc = entry_grid(entry, mask, &distances, mps,
+                                                config.divergenceCellSize, nullptr, fn, report);
+  return defining_fields(lc.cells);
+}
+
+bitvf::DivergenceGrid bitvf::lightconeGridFromCartesian (const std::vector<double>& tracers,
+                                                         const std::vector<double>& randoms, const otswap::Mask& mask,
+                                                         const otswap::MpsProfile& mps, const double divergenceCellSize,
+                                                         const otswap::DistanceTable* distances,
+                                                         const otswap::DistanceCut& distanceCut)
+{
+  const std::string fn = "lightconeGridFromCartesian";
+  Config config;
+  config.verbosity = otswap::Verbosity::Silent;
+  config.divergenceCellSize = divergenceCellSize;
+  internal::Report report(config.verbosity, nullptr);
+  Entry entry = check_entry(&tracers, {}, {}, {}, &randoms, {}, mask, distances, mps, config, {}, distanceCut, {},
+                            nullptr, nullptr, fn, false, report);
   const internal::LightconeGrid lc = entry_grid(entry, mask, distances, mps,
                                                 config.divergenceCellSize, nullptr, fn, report);
   return defining_fields(lc.cells);
@@ -1033,30 +1204,40 @@ bitvf::Result bitvf::findVoidsLightcone (const std::vector<double>& tracersSky,
                                          const Config& config, const otswap::RedshiftCut& redshiftCut,
                                          const std::vector<std::int64_t>& ids, const DivergenceGrid* grid)
 {
-  return internal::runLightcone(nullptr, tracersSky, displacement, valid, nullptr, randomsSky, mask, distances,
-                                mps, config, redshiftCut, ids, grid, nullptr);
+  return internal::runLightcone(nullptr, tracersSky, displacement, valid, nullptr, randomsSky, mask, &distances,
+                                mps, config, redshiftCut, {}, ids, grid, nullptr);
 }
 
 bitvf::Result bitvf::findVoidsLightconeFromCartesian (const std::vector<double>& tracers,
                                                       const std::vector<double>& displacement,
                                                       const std::vector<std::uint8_t>& valid,
                                                       const std::vector<double>& randoms, const otswap::Mask& mask,
-                                                      const otswap::DistanceTable& distances,
                                                       const otswap::MpsProfile& mps, const Config& config,
-                                                      const otswap::RedshiftCut& redshiftCut,
+                                                      const otswap::DistanceTable* distances,
+                                                      const otswap::DistanceCut& distanceCut,
                                                       const std::vector<std::int64_t>& ids, const DivergenceGrid* grid)
 {
   return internal::runLightcone(&tracers, {}, displacement, valid, &randoms, {}, mask, distances, mps, config,
-                                redshiftCut, ids, grid, nullptr);
+                                {}, distanceCut, ids, grid, nullptr);
 }
 
 bitvf::Result bitvf::findVoidsLightcone (const otswap::Result& reconstruction, const std::vector<double>& randomsSky,
                                          const otswap::Mask& mask, const Config& config, const DivergenceGrid* grid)
 {
-  const otswap::RedshiftCut cut = check_reconstruction(reconstruction, mask, grid, false);
+  const ResultCuts cuts = check_reconstruction(reconstruction, mask, grid, false, false);
   const otswap::Result& rec = reconstruction;
   return internal::runLightcone(&rec.tracers, rec.tracersSky, rec.displacement, rec.valid, nullptr, randomsSky, mask,
-                                *rec.distances, rec.mpsProfile, config, cut, rec.ids, grid, &rec);
+                                rec.distances.get(), rec.mpsProfile, config, cuts.redshift, {}, rec.ids, grid, &rec);
+}
+
+bitvf::Result bitvf::findVoidsLightconeFromCartesian (const otswap::Result& reconstruction,
+                                                      const std::vector<double>& randoms, const otswap::Mask& mask,
+                                                      const Config& config, const DivergenceGrid* grid)
+{
+  const ResultCuts cuts = check_reconstruction(reconstruction, mask, grid, false, true);
+  const otswap::Result& rec = reconstruction;
+  return internal::runLightcone(&rec.tracers, {}, rec.displacement, rec.valid, &randoms, {}, mask,
+                                rec.distances.get(), rec.mpsProfile, config, {}, cuts.distance, rec.ids, grid, &rec);
 }
 
 

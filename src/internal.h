@@ -671,7 +671,7 @@ namespace bitvf {
      *  Reads divergence, divergenceSmoothed, voidIndex, overdenseIndex and
      *  the fields that define the cells of grid; with search, also mps of grid, cell of
      *  div and the tracers of search. Writes every field of both
-     *  catalogues; centreSky is left empty, and without search so are
+     *  catalogues; centreSky and centreDistance are left empty, and without search so are
      *  deltaAv, delta2Mps and nTracers.
      *
      *  @param search the search of the tracers, or null for none; basins
@@ -699,9 +699,10 @@ namespace bitvf {
      *  @brief The extent of the objects a new lightcone grid must hold.
      *
      *  Redshifts, distances and declinations are the smallest and largest
-     *  over the objects; each distance is DistanceTable::distanceAt of the
-     *  object's redshift, so distanceMin and distanceMax are those of
-     *  redshiftMin and redshiftMax. The right ascensions are cut at their
+     *  over the objects. With rows in redshift, each distance is
+     *  DistanceTable::distanceAt of the object's redshift, so distanceMin
+     *  and distanceMax are those of redshiftMin and redshiftMax; with rows
+     *  in distance, the redshifts are NaN. The right ascensions are cut at their
      *  largest gap on the circle: raMin is the first value after the gap,
      *  in [0, 2 pi), and raMax the last before it, plus 2 pi when the gap
      *  does not contain RA = 0, so raMax may exceed 2 pi.
@@ -727,15 +728,27 @@ namespace bitvf {
      *  depend on the number of threads.
      *
      *  @param tracersSky right ascension in [0, 2 pi), declination and
-     *  redshift of each tracer, radians
+     *  redshift (or distance, see @p distances) of each tracer, radians
      *  @param inMask,inCut a tracer is read when both are 1; empty for all
      *  @param randomsSky as tracersSky, every random read
-     *  @param distances the table of the call; every redshift read must lie
-     *  inside it
+     *  @param distances the table of the call, when the third column holds
+     *  redshifts, every one read inside it; null when it holds comoving
+     *  distances from the origin
      */
     LightconeExtent lightcone_extent (const std::vector<double>& tracersSky, const std::vector<std::uint8_t>& inMask,
                                       const std::vector<std::uint8_t>& inCut, const std::vector<double>& randomsSky,
-                                      const otswap::DistanceTable& distances);
+                                      const otswap::DistanceTable* distances);
+
+    /**
+     *  @brief The mps at comoving distance @p distance, in coordinate units:
+     *  profile.at(distance) for a profile in distance,
+     *  profile.at(distances->redshiftAt(distance)) for one in redshift.
+     *
+     *  @exception otswap::Error from the lookups; Error for a profile in
+     *  redshift without a table, which the entries refuse before
+     */
+    double mps_at_distance (const otswap::MpsProfile& profile, const otswap::DistanceTable* distances,
+                            double distance);
 
     /**
      *  @brief A lightcone grid as built, with the layout of its cells.
@@ -761,11 +774,13 @@ namespace bitvf {
       /// the central sphere. [shell]
       std::vector<double> shellCentre;
 
-      /// The redshift of each shell centre, through the distance table.
+      /// The redshift of each shell centre, through the distance table;
+      /// NaN without a table, or outside it with a profile in distance.
       /// [shell]
       std::vector<double> shellRedshift;
 
-      /// mps(z) at shellRedshift, in coordinate units. [shell]
+      /// The mps at each shell centre, in coordinate units
+      /// (mps_at_distance). [shell]
       std::vector<double> shellMps;
 
       /// The first ring of each shell, and the number of rings last.
@@ -789,9 +804,9 @@ namespace bitvf {
       std::vector<std::int64_t> ringFirstCell;
 
       /// The redshifts of the first and the last shell edge (0 with the
-      /// central sphere, through the table), and the smallest mps(z)
-      /// between them, at the profile's nodes inside the range and at its
-      /// ends, in coordinate units.
+      /// central sphere, through the table; NaN as shellRedshift), and the
+      /// smallest mps between them, at the profile's nodes inside the
+      /// range and at its ends, in coordinate units.
       double redshiftFirstEdge = 0., redshiftLastEdge = 0., mpsMin = 0.;
     };
 
@@ -802,13 +817,13 @@ namespace bitvf {
      *  cellSizeMps and mpsProfile of @p record; nothing else of it is read.
      *  The same record, table and mask give the same grid, bit for bit.
      *
-     *  Shells: with s the cell size in mps, zMin and zMax the redshifts of
-     *  distanceMin and distanceMax, the first edge is distanceMin - 0.1 s
-     *  mps(zMin); when distanceMin does not exceed (3 / (4 pi))^(1/3) s
-     *  mps(zMin), a central sphere of that radius replaces it. Each shell
-     *  then has width s mps(z), z the redshift at the previous edge plus
-     *  half the previous width (for the first shell, a width of s mps at
-     *  the first edge), until an edge reaches distanceMax + 0.1 s mps(zMax).
+     *  Shells: with s the cell size in mps and mps(d) as mps_at_distance
+     *  gives it, the first edge is distanceMin - 0.1 s mps(distanceMin);
+     *  when distanceMin does not exceed (3 / (4 pi))^(1/3) s
+     *  mps(distanceMin), a central sphere of that radius replaces it. Each
+     *  shell then has width s mps(d), d the previous edge plus half the
+     *  previous width (for the first shell, a width of s mps at the first
+     *  edge), until an edge reaches distanceMax + 0.1 s mps(distanceMax).
      *
      *  Rings: the declination range padded by 0.1 s mps / R on each side
      *  (R the shell centre, mps at its redshift), with a polar cap of
@@ -825,16 +840,18 @@ namespace bitvf {
      *  masked is 1 where the cell centre, right ascension folded into
      *  [0, 2 pi), falls on an unobserved pixel of @p mask.
      *
+     *  @param distances the table, or null; required with a profile in
+     *  redshift. Cell and shell redshifts are NaN without it.
      *  @param reused whether the record is a grid given for reuse; the
      *  messages then name "the grid to reuse"
-     *  @exception Error, raised serially before any cell is filled: if an
-     *  edge, a shell centre or a point where mps(z) is evaluated lies
-     *  outside the distance table; if mps(z) is not positive inside the
-     *  grid's range; if a shell would hold no declination ring, or a full
-     *  ring no sector; if the shells, the rings of a shell or the sectors
-     *  of a ring would exceed kMaxCellsAxis
+     *  @exception Error, raised serially before any cell is filled: with a
+     *  profile in redshift, if an edge, a shell centre or a point where
+     *  the mps is evaluated lies outside the distance table; if the mps is
+     *  not positive inside the grid's range; if a shell would hold no
+     *  declination ring, or a full ring no sector; if the shells, the rings
+     *  of a shell or the sectors of a ring would exceed kMaxCellsAxis
      */
-    LightconeGrid lightcone_grid (const DivergenceGrid& record, const otswap::DistanceTable& distances,
+    LightconeGrid lightcone_grid (const DivergenceGrid& record, const otswap::DistanceTable* distances,
                                   const otswap::Mask& mask, bool reused = false);
 
     /**
@@ -845,7 +862,7 @@ namespace bitvf {
      *  overload above without reuse, "the grid to reuse" as with it, or
      *  another name, e.g. "the divergence grid"
      */
-    LightconeGrid lightcone_grid (const DivergenceGrid& record, const otswap::DistanceTable& distances,
+    LightconeGrid lightcone_grid (const DivergenceGrid& record, const otswap::DistanceTable* distances,
                                   const otswap::Mask* mask, const std::string& name);
 
     /**
@@ -1039,8 +1056,12 @@ namespace bitvf {
       /// from; rows of tracers not kept are not read.
       const std::vector<double>* tracers = nullptr;
 
-      /// [tracer][3]: right ascension in [0, 2 pi), declination, redshift.
+      /// [tracer][3]: right ascension in [0, 2 pi), declination, and the
+      /// redshift, or the comoving distance when radialDistance is set.
       const std::vector<double>* tracersSky = nullptr;
+
+      /// Whether the third column of tracersSky holds the distance.
+      bool radialDistance = false;
 
       /// [tracer]: a tracer is kept when both are 1.
       const std::vector<std::uint8_t>* inMask = nullptr;
@@ -1053,8 +1074,8 @@ namespace bitvf {
       const std::vector<double>* displacement = nullptr;
       const std::vector<std::uint8_t>* valid = nullptr;
 
-      /// The distance table of the call; every kept redshift lies inside
-      /// it.
+      /// The distance table of the call, every kept redshift inside it;
+      /// null only with radialDistance and a profile in distance.
       const otswap::DistanceTable* distances = nullptr;
 
       /// Whether the grid is a grid given for reuse, which kept tracers may
@@ -1067,8 +1088,9 @@ namespace bitvf {
     struct LightconeDivergence {
 
       /// [tracer]: the cell of the tracer's sky position, distance
-      /// DistanceTable::distanceAt of its redshift; -1 for a tracer not
-      /// kept or outside the grid.
+      /// DistanceTable::distanceAt of its redshift (or the distance given
+      /// with radialDistance); -1 for a tracer not kept or outside the
+      /// grid.
       std::vector<std::int64_t> cell;
 
       /// [tracer]: 1 for a kept tracer outside every cell of a reused grid,
@@ -1106,11 +1128,11 @@ namespace bitvf {
      *  (|x cross d|^2 < r^2 |d|^2 with the closest point strictly inside the
      *  segment). An accepted displacement that ends in its start cell counts
      *  2 there and adds nothing. One that ends in another cell counts 1 in
-     *  each and adds n . d / (s mps(z)) to each, n the outward normal at the
+     *  each and adds n . d / (s mps) to each, n the outward normal at the
      *  crossing point of lightcone_face (start search in the start cell,
      *  end search in the end cell with the tracer's sky position), s
-     *  cellSizeMps, z the redshift of the crossing point's distance clamped
-     *  to the cell's distance range. The divergence of a cell is its sum
+     *  cellSizeMps, mps at the crossing point's distance clamped to the
+     *  cell's distance range (mps_at_distance). The divergence of a cell is its sum
      *  over its count, 0 for a count of 0; its weight is the count over the
      *  number of realizations.
      *
@@ -1376,29 +1398,34 @@ namespace bitvf {
      *
      *  centreSky is otswap::pointToSky of the centre, so its right ascension is
      *  in [0, 2 pi), with the redshift of its distance from
-     *  DistanceTable::redshiftAt. The result is the same with any number of
-     *  threads.
+     *  DistanceTable::redshiftAt; NaN without @p distances, or outside it
+     *  with a profile in distance. The result is the same with any number
+     *  of threads.
      *
      *  Reads, of the grid, centralSphere, ringPole, ringFirstCell,
      *  shellFirstRing, the shell and ring edges and, of the cells, centre,
      *  the per-cell limits, divergence and divergenceSmoothed; of the
-     *  adjacency, the radius lists; of @p basins, the seeds. Writes centre
-     *  and centreSky of both catalogues.
+     *  adjacency, the radius lists; of @p basins, the seeds. Writes centre,
+     *  centreSky and centreDistance (the distance pointToSky gives) of both
+     *  catalogues.
      *
      *  @exception Error, an internal error raised after the loop, if a
-     *  centre cannot be placed in its seed cell, or if the redshift lookup
-     *  fails at a centre, the otswap error nested
+     *  centre cannot be placed in its seed cell, or if, with a profile in
+     *  redshift, the redshift lookup fails at a centre, the otswap error
+     *  nested
      */
     void lightcone_centres (const LightconeGrid& grid, const LightconeAdjacency& adjacency,
-                            const LightconeBasins& basins, const otswap::DistanceTable& distances,
+                            const LightconeBasins& basins, const otswap::DistanceTable* distances,
                             BasinCatalog& voids, BasinCatalog& overdense);
 
     /**
      *  @brief The density contrasts of the basins of a lightcone search,
      *  deltaAv and delta2Mps.
      *
-     *  With m = mps(z_c) from the grid's mpsProfile at the redshift of each
-     *  centre: deltaAv = (nTracers / core volume) / m^-3 - 1; delta2Mps =
+     *  With m the mps of the grid's mpsProfile at each centre, read at its
+     *  redshift (centreSky) for a profile in redshift and at its distance
+     *  (centreDistance) for a profile in distance: deltaAv =
+     *  (nTracers / core volume) / m^-3 - 1; delta2Mps =
      *  n_t / (alpha n_r) - 1, with n_t and n_r the tracers and randoms
      *  within 2 m of the centre, the sphere closed, and alpha = N_t / N_r,
      *  computed once from the sizes of the two sets; NaN when n_r is 0.
@@ -1410,7 +1437,8 @@ namespace bitvf {
      *
      *  Reads, of the grid, cells (mpsProfile, nCells and the per-cell
      *  limits) and mpsMin; of @p basins, the core volumes; of each
-     *  catalogue, nBasins, centre, centreSky and nTracers. Writes deltaAv
+     *  catalogue, nBasins, centre, centreSky, centreDistance and nTracers.
+     *  Writes deltaAv
      *  and delta2Mps of both catalogues.
      *
      *  @param tracers the Cartesian positions of the tracers the search
@@ -1432,16 +1460,21 @@ namespace bitvf {
      *
      *  @param tracers the Cartesian positions of the tracers, or null to
      *  convert the kept rows of tracersSky with otswap::toCartesian
-     *  @param tracersSky the sky positions of the tracers; ignored, and
-     *  computed from tracers with otswap::toSky, when randoms is not null
+     *  @param tracersSky the sky positions of the tracers; ignored when
+     *  randoms is not null
      *  @param randoms the Cartesian positions of the randoms, or null to
      *  convert the kept rows of randomsSky with otswap::toCartesian; when
-     *  not null, the sky positions of tracers and randoms are computed
-     *  from the Cartesian ones and randomsSky is ignored
+     *  not null, the search is Cartesian: every tracer and random is
+     *  located by the distance, right ascension and declination of
+     *  otswap::pointToSky, the distance cut applies and the redshift cut
+     *  and randomsSky are ignored
+     *  @param distances the table, or null in a Cartesian search whose
+     *  profile is in distance
      *  @param reconstruction the result the other arrays come from, already
      *  checked for consistency, or null for the array entries; its
-     *  outsideMask and outsideRedshiftCut flags then leave tracers out, and
-     *  its profile is not read with a grid
+     *  outsideMask and outsideRedshiftCut (outsideDistanceCut in a
+     *  Cartesian search) flags then leave tracers out, and its profile is
+     *  not read with a grid
      *  @param grid a grid to reuse, or null to build one from the kept
      *  tracers and randoms. Its distance, right-ascension and declination
      *  ranges, cellSizeMps and mpsProfile define the cells, rebuilt with
@@ -1455,9 +1488,10 @@ namespace bitvf {
     Result runLightcone (const std::vector<double>* tracers, const std::vector<double>& tracersSky,
                          const std::vector<double>& displacement, const std::vector<std::uint8_t>& valid,
                          const std::vector<double>* randoms, const std::vector<double>& randomsSky,
-                         const otswap::Mask& mask, const otswap::DistanceTable& distances,
+                         const otswap::Mask& mask, const otswap::DistanceTable* distances,
                          const otswap::MpsProfile& mps, const Config& config,
-                         const otswap::RedshiftCut& redshiftCut, const std::vector<std::int64_t>& ids,
+                         const otswap::RedshiftCut& redshiftCut, const otswap::DistanceCut& distanceCut,
+                         const std::vector<std::int64_t>& ids,
                          const DivergenceGrid* grid, const otswap::Result* reconstruction);
 
     /// What check_pipeline_sky selects.
@@ -1481,6 +1515,12 @@ namespace bitvf {
       std::vector<std::uint8_t> inCut;
       std::size_t tracersOutsideMask = 0;
       std::size_t tracersOutsideRedshiftCut = 0;
+
+      /// Cartesian pipeline only: the distance from the origin of the
+      /// tracers on observed pixels inside the distance cut, in row order,
+      /// and Counts::tracersOutsideDistanceCut.
+      std::vector<double> distance;
+      std::size_t tracersOutsideDistanceCut = 0;
     };
 
     /**
@@ -1513,6 +1553,11 @@ namespace bitvf {
       /// declination of the corrected catalogue and its corrected
       /// redshift, bit for bit. 3 per tracer chosen.
       std::vector<double> tracersSky;
+
+      /// Cartesian pipeline only: the corrected Cartesian position of each
+      /// tracer chosen, bit for bit; tracersSky then holds its right
+      /// ascension, declination and distance by otswap::pointToSky.
+      std::vector<double> tracers;
 
       /// The id of each tracer chosen: the id given for its row, or the
       /// row itself when no ids are given.
@@ -1611,6 +1656,79 @@ namespace bitvf {
      */
     std::vector<std::size_t> external_in_grid (const std::vector<double>& sky, const std::vector<std::size_t>& rows,
                                                const LightconeGrid& grid, const otswap::DistanceTable& distances);
+
+    /**
+     *  @brief Check the Cartesian positions, the distance cut and the ids a
+     *  Cartesian lightcone pipeline receives, in the order of the Cartesian
+     *  search's entry, and select the rows the first reconstruction keeps,
+     *  each located by otswap::pointToSky.
+     *
+     *  @param fn the function named in the messages about array sizes
+     *  @return the tracers' distances and selection, and the randoms kept;
+     *  PipelineSelection::redshift is empty
+     *  @exception Error if either array is empty, does not hold 3 entries
+     *  per object, holds a non-finite value or a point at the origin; if
+     *  the cut has a NaN bound or min > max; if the ids are neither empty
+     *  nor one per tracer, or hold a value twice; if no random is kept by
+     *  the mask and the cut
+     */
+    PipelineSelection check_pipeline_cartesian (const std::vector<double>& tracers,
+                                                const std::vector<double>& randoms, const otswap::Mask& mask,
+                                                const otswap::DistanceCut& cut,
+                                                const std::vector<std::int64_t>& ids, const std::string& fn);
+
+    /**
+     *  @brief Choose the tracers of the real-space pass of a Cartesian
+     *  pipeline, as lightcone_second_pass does, from the corrected
+     *  Cartesian positions: a corrected row is outside the cut when its
+     *  distance by otswap::pointToSky lies outside the closed range of
+     *  @p cut, otherwise outside the grid when lightcone_cell finds no cell
+     *  at that distance, right ascension and declination.
+     *
+     *  @exception Error if no tracer is chosen, giving the three counts
+     */
+    LightconeSecondPass lightcone_second_pass_cartesian (const otswap::RealSpaceCatalog& real,
+                                                         const LightconeGrid& grid, const otswap::DistanceCut& cut,
+                                                         const std::vector<std::int64_t>& ids);
+
+    /**
+     *  @brief The randoms of SecondPassRandoms::Resample in a Cartesian
+     *  pipeline: the draws of resample_randoms, each random keeping its
+     *  direction and moved to the distance of the tracer drawn, its
+     *  position multiplied by that distance over its own, both by
+     *  otswap::pointToSky.
+     *
+     *  @param randoms the first pass's randoms, 3 Cartesian coordinates per
+     *  random
+     *  @param rows the rows to resample, in order
+     *  @param tracersSky the tracers whose distances are drawn, as
+     *  LightconeSecondPass::tracersSky of a Cartesian pass; at least one
+     *  @return 3 per row of @p rows
+     */
+    std::vector<double> resample_randoms_cartesian (const std::vector<double>& randoms,
+                                                    const std::vector<std::size_t>& rows,
+                                                    const std::vector<double>& tracersSky, unsigned seed);
+
+    /**
+     *  @brief Check the Cartesian second-pass randoms of
+     *  SecondPassRandoms::External and select the rows the reconstruction
+     *  keeps, by the mask and the distance cut on otswap::pointToSky.
+     *
+     *  @exception Error if @p randoms is empty, does not hold 3 entries
+     *  per random, holds a non-finite value or a point at the origin; if
+     *  none is kept by the mask and the cut
+     */
+    ExternalSelection select_external_randoms_cartesian (const std::vector<double>& randoms,
+                                                         const otswap::Mask& mask, const otswap::DistanceCut& cut,
+                                                         const std::string& fn);
+
+    /**
+     *  @brief The rows of @p rows of the Cartesian @p randoms that lie
+     *  inside @p grid, in order, by lightcone_cell on otswap::pointToSky.
+     */
+    std::vector<std::size_t> external_in_grid_cartesian (const std::vector<double>& randoms,
+                                                         const std::vector<std::size_t>& rows,
+                                                         const LightconeGrid& grid);
 
   }
 

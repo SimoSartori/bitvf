@@ -130,6 +130,7 @@ void bitvf::internal::box_basins (const BoxSearch* search, const BoxDivergence* 
     cat.nBasins = (std::size_t)B;
     cat.centre.resize(3 * (std::size_t)B);
     cat.centreSky.clear();
+    cat.centreDistance.clear();
     cat.radius.resize((std::size_t)B);
     cat.radiusExt.resize((std::size_t)B);
     cat.edgeFlag.resize((std::size_t)B);

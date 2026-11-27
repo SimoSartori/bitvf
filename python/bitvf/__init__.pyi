@@ -455,8 +455,13 @@ class BasinCatalog:
         """Sky coordinates of the centre, lightcone only, shape (n_basins, 3):
         right ascension and declination in the ``angle_unit`` of the call
         that made the result, right ascension in [0, 2 pi) or [0, 360), and
-        the redshift; shape (0, 3) in a box. In degrees, a read-only copy
-        made once, with otswap's conversion."""
+        the redshift, NaN without a distance table; shape (0, 3) in a box.
+        In degrees, a read-only copy made once, with otswap's conversion."""
+    @property
+    def centre_distance(self) -> NDArray[np.float64]:
+        """Comoving distance of the centre from the observer, lightcone only,
+        in coordinate units, shape (n_basins,), with or without a distance
+        table; shape (0,) in a box."""
     @property
     def radius(self) -> NDArray[np.float64]:
         """Radius of the sphere with the volume of the core, in coordinate
@@ -629,7 +634,8 @@ class DivergenceGrid:
         given no mps."""
     @property
     def mps_profile(self) -> Optional[otswap.MpsProfile]:
-        """Lightcone only; None in a box."""
+        """Lightcone only, in redshift or, as otswap's Cartesian
+        reconstruction measures it, in distance; None in a box."""
     @property
     def cell_ra_min(self) -> NDArray[np.float64]:
         """Lightcone only, in ``angle_unit``, shape (n_cells,); (0,) in a
@@ -821,6 +827,16 @@ class Counts:
         """In a lightcone, of the randoms on observed pixels, those outside the
         redshift cut, removed. 0 in a box."""
     @property
+    def tracers_outside_distance_cut(self) -> int:
+        """In a Cartesian lightcone search, of the tracers on observed
+        pixels, those outside the distance cut, and so skipped
+        (``TracerAssignment.in_cut``), counted as
+        ``tracers_outside_redshift_cut`` is, which is then 0. 0 elsewhere."""
+    @property
+    def randoms_outside_distance_cut(self) -> int:
+        """In a Cartesian lightcone search, of the randoms on observed
+        pixels, those outside the distance cut, removed. 0 elsewhere."""
+    @property
     def tracers_in_masked_cells(self) -> int:
         """In a lightcone, the tracers on an observed pixel whose cell is masked.
         They keep their cell but are in no basin. 0 in a box."""
@@ -923,7 +939,8 @@ class Result:
         for a field result given none."""
     @property
     def mps_profile(self) -> Optional[otswap.MpsProfile]:
-        """Lightcone only; None in a box."""
+        """Lightcone only, in redshift or, as otswap's Cartesian
+        reconstruction measures it, in distance; None in a box."""
     @property
     def mask_nside(self) -> int:
         """In a lightcone, the NSIDE of the mask the search was given; 0 in a
@@ -931,10 +948,16 @@ class Result:
     @property
     def redshift_cut(self) -> Optional[otswap.RedshiftCut]:
         """In a lightcone, the closed range of observed redshift the search
-        kept; None in a box."""
+        kept, which cuts nothing in a Cartesian search; None in a box."""
+    @property
+    def distance_cut(self) -> Optional[otswap.DistanceCut]:
+        """In a lightcone, the closed range of comoving distance from the
+        observer a Cartesian search kept, in coordinate units, which cuts
+        nothing in a search from sky positions; None in a box."""
     @property
     def distances(self) -> Optional[otswap.DistanceTable]:
-        """Lightcone only; None in a box."""
+        """Lightcone only; None in a box and in a Cartesian search given no
+        distance table."""
     @property
     def counts(self) -> Counts:
         """What the search counted."""
@@ -1519,6 +1542,10 @@ RedshiftCutArg: TypeAlias = Union[otswap.RedshiftCut, tuple[float, float]]
 """A closed range of observed redshift, an ``otswap.RedshiftCut`` or a
 ``(min, max)`` pair."""
 
+DistanceCutArg: TypeAlias = Union[otswap.DistanceCut, tuple[float, float]]
+"""A closed range of comoving distance from the observer, in coordinate
+units, an ``otswap.DistanceCut`` or a ``(min, max)`` pair."""
+
 
 @overload
 def find_voids_lightcone(tracers_sky: ArrayLike, displacement: ArrayLike, randoms_sky: ArrayLike,
@@ -1620,31 +1647,66 @@ def find_voids_lightcone(*args, **kwargs):  # type: ignore[no-untyped-def]
     """
 
 
+@overload
 def find_voids_lightcone_from_cartesian(tracers: ArrayLike, displacement: ArrayLike, randoms: ArrayLike,
                                         valid: Optional[ArrayLike] = None, *, mask: otswap.Mask,
-                                        distances: otswap.DistanceTable, mps_profile: otswap.MpsProfile,
-                                        angle_unit: AngleUnit, config: Config = Config(),
-                                        redshift_cut: Optional[RedshiftCutArg] = None,
+                                        distances: Optional[otswap.DistanceTable] = None,
+                                        mps_profile: otswap.MpsProfile, angle_unit: AngleUnit,
+                                        config: Config = Config(),
+                                        distance_cut: Optional[DistanceCutArg] = None,
                                         ids: Optional[ArrayLike] = None,
-                                        grid: Optional[DivergenceGrid] = None) -> Result:
+                                        grid: Optional[DivergenceGrid] = None) -> Result: ...
+@overload
+def find_voids_lightcone_from_cartesian(tracers: otswap.Result, randoms: ArrayLike, *, mask: otswap.Mask,
+                                        angle_unit: AngleUnit, config: Config = Config(),
+                                        grid: Optional[DivergenceGrid] = None) -> Result: ...
+def find_voids_lightcone_from_cartesian(*args, **kwargs):  # type: ignore[no-untyped-def]
     """Find voids and overdense basins in a lightcone, from Cartesian
-    positions with the observer at the origin.
+    positions with the observer at the origin, or from an ``otswap.Result``
+    of a Cartesian reconstruction; no cosmology needed.
 
-    As ``find_voids_lightcone`` from sky positions. The sky coordinates of
-    every row are computed first with ``otswap.to_sky`` and ``distances``;
-    they alone decide the mask, the redshift cut and the cell of every
-    tracer and random. Every row must be finite, must not lie at the origin
-    and must lie within the distance table, rows on unobserved pixels or
-    outside the cut included.
+    As ``find_voids_lightcone`` from sky positions, with every tracer and
+    random located by the comoving distance, right ascension and declination
+    ``otswap.point_to_sky`` gives from its position. They alone decide the
+    mask, the distance cut and the cell of every tracer and random. No
+    redshift is read: a distance table is needed only for an mps profile in
+    redshift, and otherwise fills the redshifts of the outputs
+    (``BasinCatalog.centre_sky``, ``DivergenceGrid.centre_sky``), NaN
+    without one. Every row must be finite and must not lie at the origin,
+    rows on unobserved pixels or outside the cut included.
+
+    With an ``otswap.Result`` of ``otswap.reconstruct_lightcone_cartesian``,
+    with or without a distance table, the tracers,
+    displacements, ids, distance table and, without ``grid``, the mps
+    profile come from it; a tracer it flags outside the mask or the distance
+    cut is skipped, and the randoms are cut by its distance cut. A result of
+    a reconstruction from sky positions (an mps profile in redshift) is
+    refused: use ``find_voids_lightcone``.
 
     Parameters
     ----------
-    tracers : array_like, shape (N, 3)
-        x, y, z, in the unit of ``distances``.
-    displacement, valid, mask, distances, mps_profile, config, redshift_cut, ids, grid
-        As ``find_voids_lightcone``.
+    tracers : array_like, shape (N, 3), or otswap.Result
+        x, y, z, in coordinate units (those of ``distances`` when given);
+        or the reconstruction.
+    displacement, valid, mask, config, ids, grid
+        As ``find_voids_lightcone``; with an ``otswap.Result``, only
+        ``mask``, ``config`` and ``grid``.
     randoms : array_like, shape (M, 3)
-        As ``tracers``, for the randoms: required.
+        As ``tracers``, for the randoms: required. With an
+        ``otswap.Result``, the second positional argument.
+    distances : otswap.DistanceTable, optional
+        The redshift-distance table, required with an mps profile in
+        redshift; ``Result.distances`` holds a copy, None without one.
+    mps_profile : otswap.MpsProfile
+        The mean particle separation, in comoving distance as otswap's
+        Cartesian reconstruction measures it, or in redshift with
+        ``distances``. Required with arrays.
+    distance_cut : otswap.DistanceCut or (min, max), optional
+        The closed range of comoving distance from the origin searched, in
+        coordinate units; pass the cut of the reconstruction. Tracers and
+        randoms outside it are skipped and removed, counted in
+        ``Counts.tracers_outside_distance_cut`` and
+        ``randoms_outside_distance_cut``.
     angle_unit : {"deg", "rad"}
         The unit of the sky arrays of the result; no argument is a sky
         array.
@@ -1652,7 +1714,47 @@ def find_voids_lightcone_from_cartesian(tracers: ArrayLike, displacement: ArrayL
     Returns
     -------
     Result
-        As ``find_voids_lightcone``.
+        As ``find_voids_lightcone``, with ``distance_cut`` set and
+        ``redshift_cut`` cutting nothing.
+
+    Raises
+    ------
+    Error
+        As ``find_voids_lightcone``, on the distance cut instead of the
+        redshift cut; if a row is not finite or lies at the origin; if the
+        mps profile, given or of the grid, is in redshift and no distance
+        table is given; if an ``otswap.Result`` holds an mps profile in
+        redshift.
+    """
+
+
+@overload
+def lightcone_grid_from_cartesian(tracers: otswap.Result, randoms: ArrayLike, *, mask: otswap.Mask,
+                                  angle_unit: AngleUnit, cell_size: Optional[float] = None) -> DivergenceGrid: ...
+@overload
+def lightcone_grid_from_cartesian(tracers: ArrayLike, randoms: ArrayLike, *, mask: otswap.Mask,
+                                  distances: Optional[otswap.DistanceTable] = None,
+                                  mps_profile: otswap.MpsProfile, cell_size: float, angle_unit: AngleUnit,
+                                  distance_cut: Optional[DistanceCutArg] = None) -> DivergenceGrid: ...
+def lightcone_grid_from_cartesian(*args, **kwargs):  # type: ignore[no-untyped-def]
+    """The grid ``find_voids_lightcone_from_cartesian`` builds, bit for bit,
+    from an ``otswap.Result`` or from arrays, as ``lightcone_grid`` does for
+    ``find_voids_lightcone``.
+
+    Parameters
+    ----------
+    tracers, randoms, mask, distances, mps_profile, distance_cut
+        As ``find_voids_lightcone_from_cartesian``; ``tracers`` may be an
+        ``otswap.Result``.
+    cell_size : float, optional
+        As ``lightcone_grid``.
+    angle_unit : {"deg", "rad"}
+        The unit of the angle fields of the grid.
+
+    Returns
+    -------
+    DivergenceGrid
+        With ``geometry`` ``"lightcone"``.
     """
 
 
@@ -1796,6 +1898,105 @@ def run_lightcone(tracers_sky: ArrayLike, randoms_sky: ArrayLike, randoms_sky_se
     ``"normal"``, being::
 
         bitvf: runLightcone: <V> voids and <O> overdense basins from <N> tracers in <T> s
+    """
+
+
+def run_lightcone_from_cartesian(tracers: ArrayLike, randoms: ArrayLike,
+                                 randoms_second_pass: Optional[ArrayLike] = None, *, mask: otswap.Mask,
+                                 distances: Optional[otswap.DistanceTable] = None, angle_unit: AngleUnit,
+                                 config: LightconeConfig, distance_cut: Optional[DistanceCutArg] = None,
+                                 ids: Optional[ArrayLike] = None) -> BitVFResult:
+    """Reconstruct a lightcone from Cartesian positions, the observer at the
+    origin, and find its voids: ``run_lightcone`` with Cartesian coordinates,
+    a distance cut in place of the redshift cut, and a distance table needed
+    only for the correction.
+
+    Every tracer and random is located by the comoving distance, right
+    ascension and declination ``otswap.point_to_sky`` gives. The steps are
+    those of ``run_lightcone``, with:
+
+    - the reconstructions by the Cartesian ``otswap.reconstruct_lightcone``
+      with the mask, ``config.n_bins`` distance bins of the mps(d) profile,
+      ``distances`` and ``distance_cut``;
+    - the searches, and the grid of a run with correction, by
+      ``find_voids_lightcone_from_cartesian`` and
+      ``lightcone_grid_from_cartesian``; the first reconstruction's mps(d)
+      profile serves the smoothing and the densities of every search;
+    - the correction, which needs ``distances``:
+      ``otswap.real_space_lightcone`` on the first reconstruction, each
+      tracer's redshift taken from its distance with the table. A corrected
+      tracer is selected for the second pass by the distance of its
+      corrected Cartesian position: flagged in ``Result.outside_cut`` when
+      that distance lies outside ``distance_cut``, in ``Result.outside_grid``
+      when no cell holds it. The second reconstruction takes those positions
+      unchanged;
+    - ``SecondPassRandoms.RESAMPLE``: each random keeps its direction and
+      takes the corrected distance of a tracer drawn as ``run_lightcone``
+      draws it, its position multiplied by that distance over its own;
+    - ``SecondPassRandoms.EXTERNAL``: ``randoms_second_pass``, Cartesian,
+      selected by the mask, the distance cut and the grid.
+
+    Parameters
+    ----------
+    tracers : array_like, shape (N, 3)
+        Cartesian positions in redshift space, in coordinate units, none at
+        the origin.
+    randoms : array_like, shape (M, 3)
+        The randoms, as ``tracers``: required. Every systematic belongs in
+        them.
+    randoms_second_pass : array_like, shape (K, 3), optional
+        The randoms of the second reconstruction, Cartesian, with
+        ``SecondPassRandoms.EXTERNAL`` and only then.
+    mask : otswap.Mask
+        The observed pixels of the survey, for both reconstructions and
+        every search.
+    distances : otswap.DistanceTable, optional
+        The redshift-distance table in the unit of the coordinates. Required
+        with ``config.rsd``, carrying the growth rate and covering the
+        distances of the tracers kept and their corrected distances.
+        Without a correction it only fills the redshifts of the results,
+        NaN without it.
+    angle_unit : {"deg", "rad"}
+        The unit of the sky arrays of ``BitVFResult.voids`` and
+        ``zspace_voids``. The otswap objects the result holds are in radians
+        whatever it is.
+    config : LightconeConfig
+        The parameters of the run; required, since ``n_bins`` has no
+        default. ``config.cut`` must cut nothing: the cut of this run is
+        ``distance_cut``.
+    distance_cut : otswap.DistanceCut or (min, max), optional
+        The closed range of comoving distance from the origin of the run, in
+        coordinate units, for both reconstructions and every search;
+        tracers outside it are counted in
+        ``Counts.tracers_outside_distance_cut``.
+    ids : array_like of int, shape (N,), optional
+        The tracers' identity, no value twice; if omitted, the rows.
+
+    Returns
+    -------
+    BitVFResult
+        As ``run_lightcone``.
+
+    Raises
+    ------
+    Error
+        If an argument or a field of ``config`` is invalid, as
+        ``find_voids_lightcone_from_cartesian`` and the Cartesian
+        ``otswap.reconstruct_lightcone`` require; if ``config.cut`` cuts
+        anything; if ``config.rsd`` is set without ``distances``, or a
+        tracer kept lies at a distance outside the table; on
+        ``randoms_second_pass`` and the run as ``run_lightcone``.
+    Error
+        From otswap, the message starting with ``"otswap: "``.
+
+    Notes
+    -----
+    Prints the lines of ``run_lightcone``, naming the distance cut in place
+    of the redshift cut; with ``RESAMPLE``, at ``"detailed"``, ``resampled
+    the distances of <K> randoms from <k> tracers with seed <s>``. The last
+    line, at ``"normal"``, is::
+
+        bitvf: runLightconeFromCartesian: <V> voids and <O> overdense basins from <N> tracers in <T> s
     """
 
 

@@ -74,7 +74,10 @@ namespace {
 
     void cartesian () const
     {
-      findVoidsLightconeFromCartesian(tracers, displacement, valid, randoms, mask, distances, profile, config, cut, ids);
+      const otswap::DistanceCut range {std::isfinite(cut.min) ? distances.distanceAt(cut.min) : cut.min,
+                                       std::isfinite(cut.max) ? distances.distanceAt(cut.max) : cut.max};
+      findVoidsLightconeFromCartesian(tracers, displacement, valid, randoms, mask, profile, config, &distances, range,
+                                      ids);
     }
   };
 
@@ -252,7 +255,8 @@ int main ()
     Case d;
     d.cut.min = 0.5;
     d.cut.max = 0.25;
-    fails(d, "the redshift cut is [0.5, 0.25]; neither bound", "reversed cut");
+    fails_sky(d, "the redshift cut is [0.5, 0.25]; neither bound", "reversed cut");
+    fails_cartesian(d, "the distance cut is [", "reversed distance cut");
   }
 
   // An empty, inconsistent, non-finite, non-increasing or non-positive mps profile is refused.
@@ -354,23 +358,22 @@ int main ()
     fails_cartesian(r, "the randoms hold object 7 (from 0) at the origin", "random at the origin");
   }
 
-  // Every Cartesian row must lie within the distance table, even rows the cut would drop, since its sky position decides.
-  group("a Cartesian row at a distance outside the distance table is refused on any row");
+  // With an mps profile in redshift, the Cartesian rows kept must lie within the distance table; rows cut out are not read.
+  group("with a profile in redshift, a kept Cartesian row beyond the distance table is refused");
   {
     const double dMax = Case().distances.distance().back();
     Case f;
     f.tracers = {1., 0., 0.,  2. * dMax, 0., 0.,  0., 1., 0.,  0., 0., 1.};
     f.cut.max = 0.5;
-    std::ostringstream text;
-    text.precision(17);
-    text << "the tracers hold a distance of " << 2. * dMax << " for object 1 (from 0), outside the distance table [0, "
-         << dMax << "]";
-    fails_cartesian(f, text.str(), "tracer beyond the table, outside the cut");
+    fails_cartesian(f, "no void found", "tracer beyond the table, outside the cut");
     Case r;
     r.randoms[12] = 3. * dMax;
     r.randoms[13] = r.randoms[14] = 0.;
-    fails_cartesian(r, "the randoms hold a distance of", "random beyond the table");
-    fails_cartesian(r, "for object 4 (from 0), outside the distance table [0, ", "random beyond the table, object");
+    std::ostringstream text;
+    text.precision(17);
+    text << "the tracers and randoms reach a distance of " << 3. * dMax << ", outside the distance table [0, " << dMax
+         << "]; a profile in redshift needs the table to cover them";
+    fails_cartesian(r, text.str(), "random beyond the table");
   }
 
   // Valid displacements of used tracers must be finite; invalid ones and those of dropped tracers are never read.
@@ -396,12 +399,16 @@ int main ()
   {
     Case c;
     c.mask = otswap::Mask(std::vector<double>(12, 0.), otswap::PixelOrdering::Ring);
-    fails(c, "no tracer is left to read: of 4 tracers, 4 lie on unobserved pixels and 0 outside the redshift cut",
-          "all masked");
+    fails_sky(c, "no tracer is left to read: of 4 tracers, 4 lie on unobserved pixels and 0 outside the redshift cut",
+              "all masked");
+    fails_cartesian(c, "no tracer is left to read: of 4 tracers, 4 lie on unobserved pixels and 0 outside the "
+                    "distance cut", "all masked (Cartesian)");
     Case d;
     d.cut.min = 0.6;
-    fails(d, "no tracer is left to read: of 4 tracers, 0 lie on unobserved pixels and 4 outside the redshift cut",
-          "all cut");
+    fails_sky(d, "no tracer is left to read: of 4 tracers, 0 lie on unobserved pixels and 4 outside the redshift cut",
+              "all cut");
+    fails_cartesian(d, "no tracer is left to read: of 4 tracers, 0 lie on unobserved pixels and 4 outside the "
+                    "distance cut", "all cut (Cartesian)");
     Case v;
     v.valid = {0, 0, 0, 1};
     v.cut.min = 0.28;
@@ -415,8 +422,10 @@ int main ()
     c.randomsSky = {1.5, 0.1, 0.9,  2.5, 0., 1.};
     c.randoms = otswap::toCartesian(c.randomsSky, c.distances);
     c.cut.max = 0.6;
-    fails(c, "no random is left: of 2 randoms, 0 lie on unobserved pixels and 2 outside the redshift cut",
-          "randoms cut");
+    fails_sky(c, "no random is left: of 2 randoms, 0 lie on unobserved pixels and 2 outside the redshift cut",
+              "randoms cut");
+    fails_cartesian(c, "no random is left: of 2 randoms, 0 lie on unobserved pixels and 2 outside the distance cut",
+                    "randoms cut (Cartesian)");
   }
 
   // At normal verbosity the report counts, for tracers and randoms, the rows kept, masked and cut, masked rows first.

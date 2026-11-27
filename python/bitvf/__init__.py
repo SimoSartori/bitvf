@@ -43,8 +43,10 @@ from ._bitvf import (
     find_voids_lightcone,
     find_voids_lightcone_from_cartesian,
     lightcone_grid,
+    lightcone_grid_from_cartesian,
     run_box,
     run_lightcone,
+    run_lightcone_from_cartesian,
     watershed_box,
 )
 from . import io
@@ -75,7 +77,9 @@ __all__ = [
     "find_voids_lightcone_from_cartesian",
     "io",
     "lightcone_grid",
+    "lightcone_grid_from_cartesian",
     "run_box",
     "run_lightcone",
+    "run_lightcone_from_cartesian",
     "watershed_box",
 ]

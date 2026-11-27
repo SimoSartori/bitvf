@@ -75,7 +75,7 @@ namespace {
         sky.push_back(uniform(0.25, 0.4));
       }
     }
-    const internal::LightconeExtent e = internal::lightcone_extent(sky, {}, {}, {}, table());
+    const internal::LightconeExtent e = internal::lightcone_extent(sky, {}, {}, {}, &table());
     DivergenceGrid record;
     record.geometry = otswap::Geometry::Lightcone;
     record.distanceMin = e.distanceMin;
@@ -88,7 +88,7 @@ namespace {
     record.mpsProfile.redshift = {0., 0.5};
     record.mpsProfile.mps = {5., 6.};
     const otswap::Mask mask(std::vector<double>(12, 1.), otswap::PixelOrdering::Ring);
-    return internal::lightcone_grid(record, table(), mask);
+    return internal::lightcone_grid(record, &table(), mask);
   }
 
   std::int64_t ring_of (const LightconeGrid& g, const std::int64_t c)
@@ -117,7 +117,7 @@ namespace {
     LightconeBasins b;
     (isVoid ? b.voids : b.overdense).seed.push_back(seed);
     BasinCatalog voids, overdense;
-    internal::lightcone_centres(g, a, b, table(), voids, overdense);
+    internal::lightcone_centres(g, a, b, &table(), voids, overdense);
     const BasinCatalog& cat = isVoid ? voids : overdense;
     Centre out;
     for (int i = 0; i < 3; ++i) out.x[i] = cat.centre[(std::size_t)i];
@@ -173,7 +173,7 @@ namespace {
       const LightconeAdjacency a = internal::lightcone_adjacency(g);
       LightconeBasins b = internal::lightcone_watershed(a, g.cells);
       BasinCatalog voids, overdense;
-      internal::lightcone_centres(g, a, b, table(), voids, overdense);
+      internal::lightcone_centres(g, a, b, &table(), voids, overdense);
       for (const BasinCatalog* cat : {&voids, &overdense}) {
         hash_bytes(h, cat->centre.data(), cat->centre.size() * sizeof(double));
         hash_bytes(h, cat->centreSky.data(), cat->centreSky.size() * sizeof(double));
@@ -211,7 +211,7 @@ int main ()
       const LightconeAdjacency a = internal::lightcone_adjacency(g);
       LightconeBasins b = internal::lightcone_watershed(a, g.cells);
       BasinCatalog voids, overdense;
-      internal::lightcone_centres(g, a, b, table(), voids, overdense);
+      internal::lightcone_centres(g, a, b, &table(), voids, overdense);
       std::size_t kept = 0, inSeed = 0, total = 0, sameSky = 0, sameZ = 0;
       for (int kind2 = 0; kind2 < 2; ++kind2) {
         const internal::BasinSet& set = kind2 == 0 ? b.voids : b.overdense;
