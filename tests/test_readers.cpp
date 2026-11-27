@@ -417,8 +417,8 @@ int main ()
       }
   }
 
-  group("tracers rounded just outside a measured box, as in an ASCII mean file, are moved onto it and reported; a "
-        "tracer outside by more than the tolerance still fails; FITS and in-memory results report no move");
+  group("tracers rounded just outside a measured box are moved onto it and reported; a tracer outside by more than "
+        "the tolerance still fails; in-memory, FITS and ASCII results of otswap report no move");
   {
     std::vector<double> tracers(in.tracers.begin(), in.tracers.begin() + 3 * kN);
     otswap::Config ot;
@@ -446,7 +446,7 @@ int main ()
     otswap::io::writeDisplacementMean(ascii, rec);
     const auto run = searched(otswap::io::readDisplacementMean(ascii));
     std::remove(ascii.c_str());
-    check(run.first > 0 && run.second.find(line) != std::string::npos, "ASCII: the search runs and reports the move");
+    check(run.first > 0 && run.second.find(line) == std::string::npos, "ASCII: the search runs, no move reported");
 
     otswap::Result far = rec;
     far.tracers[0] = far.box->lower[0] - 1e-6 * std::max(1., std::abs(far.box->lower[0]));

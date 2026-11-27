@@ -375,7 +375,7 @@ int main ()
     check(none.coordinate == -1, "without the sky position no face is found");
     check(in.coordinate == 2 && in.side == -1 && in.t == 0. && in.point == x, "the entry is the lower RA face at x");
     double r = 0., ra = 0., de = 0.;
-    internal::lightcone_sky(x.data(), r, ra, de);
+    otswap::pointToSky(x[0], x[1], x[2], r, ra, de);
     check(std::fabs(ra - edge) < 1e-12, "x lies on that face");
     const Point before {x[0] - 1e-6 * step[0], x[1] - 1e-6 * step[1], x[2] - 1e-6 * step[2]};
     check(internal::lightcone_cell_at(s.grid, before.data()) == below,

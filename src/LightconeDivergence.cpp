@@ -64,7 +64,7 @@ namespace {
                                                  const std::array<double, 3>& p)
   {
     double distance = 0., ra = 0., dec = 0.;
-    bitvf::internal::lightcone_sky(p.data(), distance, ra, dec);
+    otswap::pointToSky(p[0], p[1], p[2], distance, ra, dec);
     return bitvf::internal::lightcone_outside(grid, cell, distance, ra, dec);
   }
 

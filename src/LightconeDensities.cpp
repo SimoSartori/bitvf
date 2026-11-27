@@ -27,6 +27,7 @@
  */
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <exception>
@@ -46,7 +47,7 @@ namespace {
   constexpr double kHalfPi = kPi / 2.;
 
   std::unique_ptr<meshsearch::MeshGrid> mesh_of (const std::vector<double>& points, const double cellSize,
-                                                 const std::vector<std::vector<double>>& limits)
+                                                 const meshsearch::MeshGrid::Options& options)
   {
     const std::size_t N = points.size() / 3;
     std::vector<double> X(N), Y(N), Z(N);
@@ -56,7 +57,7 @@ namespace {
       Z[i] = points[3*i+2];
     }
     try {
-      return std::unique_ptr<meshsearch::MeshGrid>(new meshsearch::MeshGrid(X, Y, Z, cellSize, limits));
+      return std::unique_ptr<meshsearch::MeshGrid>(new meshsearch::MeshGrid(X, Y, Z, cellSize, options));
     }
     catch (const meshsearch::Error& e) {
       std::throw_with_nested(bitvf::Error(std::string("internal error: meshsearch: ") + e.what()));
@@ -148,14 +149,16 @@ void bitvf::internal::lightcone_densities (const LightconeGrid& grid, const Ligh
       }
     }
   }
-  std::vector<std::vector<double>> limits(3);
+  std::array<std::array<double, 2>, 3> limits;
   for (int a = 0; a < 3; ++a) limits[(std::size_t)a] = {lo[a] - pad, hi[a] + pad};
+  meshsearch::MeshGrid::Options options;
+  options.limits = limits;
 
   const double cellSize = 4 * grid.mpsMin;
   const char* objects[2] = {"tracers", "randoms"};
   std::vector<std::size_t> count[2];
   for (int set = 0; set < 2; ++set) {
-    const std::unique_ptr<meshsearch::MeshGrid> mesh = mesh_of(set == 0 ? tracers : randoms, cellSize, limits);
+    const std::unique_ptr<meshsearch::MeshGrid> mesh = mesh_of(set == 0 ? tracers : randoms, cellSize, options);
     count[set].assign(nAll, 0);
     std::int64_t failed = none;
 

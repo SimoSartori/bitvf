@@ -109,14 +109,14 @@ find_package(OpenMP COMPONENTS CXX)
 # ---------------------------------------------------------------------------
 # otswap
 #
-# An installed otswap 0.3.x is used when found, through
+# An installed otswap 0.4.x is used when found, through
 # CMAKE_PREFIX_PATH or otswap_DIR; otherwise the pinned tag is fetched and
 # built from source, and brings meshsearch the same way. A parent project that already defines
 # otswap::otswap provides its own.
 # ---------------------------------------------------------------------------
 
-set(BITVF_OTSWAP_VERSION 0.3)
-set(BITVF_OTSWAP_TAG "v0.3.0" CACHE STRING
+set(BITVF_OTSWAP_VERSION 0.4)
+set(BITVF_OTSWAP_TAG "v0.4.0" CACHE STRING
     "otswap tag to fetch when no installed otswap is found")
 set(BITVF_OTSWAP_REPOSITORY "https://github.com/SimoSartori/otswap.git"
     CACHE STRING "otswap repository to fetch from; may be a local path")
@@ -350,7 +350,7 @@ endif()
 # ---------------------------------------------------------------------------
 
 if (BITVF_BUILD_PYTHON)
-  find_package(Python 3.9 REQUIRED COMPONENTS Interpreter Development.Module)
+  find_package(Python 3.10 REQUIRED COMPONENTS Interpreter Development.Module)
   execute_process(COMMAND "${Python_EXECUTABLE}" -m nanobind --cmake_dir
     OUTPUT_STRIP_TRAILING_WHITESPACE OUTPUT_VARIABLE nanobind_ROOT)
   find_package(nanobind CONFIG REQUIRED)
@@ -370,7 +370,7 @@ endif()
 # Install and export
 #
 # find_package(bitvf 0.1 CONFIG) then bitvf::bitvf. Its dependencies are
-# found again on the consumer's machine by bitvfConfig.cmake: otswap 0.3.x,
+# found again on the consumer's machine by bitvfConfig.cmake: otswap 0.4.x,
 # which brings meshsearch and cfitsio, and OpenMP when bitvf
 # was built with it.
 # ---------------------------------------------------------------------------

@@ -28,6 +28,7 @@
  */
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstring>
 #include <exception>
@@ -275,13 +276,15 @@ void bitvf::internal::box_basins (const BoxSearch* search, const BoxDivergence* 
       Z.push_back(tracers[3*i+2]);
     }
 
-  std::vector<std::vector<double>> limits(3);
+  std::array<std::array<double, 2>, 3> limits;
   for (std::size_t a = 0; a < 3; ++a)
     limits[a] = {lower[a] - s, lower[a] + (double)(n[a] + 1) * s};
+  meshsearch::MeshGrid::Options options;
+  options.limits = limits;
 
   std::unique_ptr<meshsearch::MeshGrid> mesh;
   try {
-    mesh.reset(new meshsearch::MeshGrid(X, Y, Z, 4 * m, limits));
+    mesh.reset(new meshsearch::MeshGrid(X, Y, Z, 4 * m, options));
   }
   catch (const meshsearch::Error& e) {
     std::throw_with_nested(Error(std::string("internal error: meshsearch: ") + e.what()));
