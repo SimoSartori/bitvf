@@ -29,7 +29,8 @@ ZCUTMIN and ZCUTMAX, the bounds of ``Result.redshift_cut``, then DCUTMIN
 and DCUTMAX, those of ``Result.distance_cut``, each only when finite,
 NRANDUSE, the randoms used (``Counts.randoms``), and MASKNSID,
 ``Result.mask_nside``; for a box, BOXLIM = 1, then BOXXLO, BOXXHI, BOXYLO,
-BOXYHI, BOXZLO, BOXZHI, when ``Result.limits`` is set. A
+BOXYHI, BOXZLO, BOXZHI, when ``Result.limits`` is set, and PERIODIC = 1
+when ``Result.periodic`` is True (omitted otherwise). A
 number is written as the shortest decimal of at most 17 significant digits
 that reads back as the same double; ``otswap.io.read_keywords`` returns the
 keywords as written, in both formats.
@@ -304,7 +305,9 @@ def read_divergence(file: Path, *, angle_unit: Optional[str] = None) -> Divergen
         is present; if a keyword of the grid record is missing, not a number, or not a whole number in
         range; if NREC or NRECMEAN is 0 or missing (a field result's file:
         read it with ``read_field``); if BOXLIM holds anything but 1, or
-        BOXLIM and the six box keywords do not come together.
+        BOXLIM and the six box keywords do not come together; if PERIODIC
+        holds anything but 1, or comes without box limits equal to LOWER*
+        and UPPER*.
     Error
         If the rows are not NCELLS, index is not 0 to NCELLS - 1 in order, a
         count is negative, a basin index is below -1, or (lightcone) masked

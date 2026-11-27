@@ -91,12 +91,12 @@ namespace {
 
     Result run () const
     {
-      return findVoidsBox(tracers, displacement, valid, mps, config, limits, ids, grid);
+      return findVoidsBox(tracers, displacement, valid, mps, config, limits, false, ids, grid);
     }
 
     internal::BoxSearch search () const
     {
-      return internal::check_box(tracers, displacement, valid, mps, config, limits, ids, grid);
+      return internal::check_box(tracers, displacement, valid, mps, config, limits, false, ids, grid);
     }
 
     otswap::Result reconstruction () const
@@ -536,7 +536,7 @@ int main ()
     const std::vector<double> tracers = {0.5, 0.5, 0.5, 1.5, 0.5, 0.5};
 
     auto run = [&] (const std::vector<double>& displacement) {
-      findVoidsBox(tracers, displacement, {}, 1., config, std::nullopt, {}, &cells);
+      findVoidsBox(tracers, displacement, {}, 1., config, std::nullopt, false, {}, &cells);
     };
     throws_naming([&] { run({1., 1., 0., 2.5, 0., 0.}); },
                   "displacement of object 1 (from 0) in realization 0 (from 0) ends outside every cell", "displacement of object 1 (from 0) in realization 0 (from 0) ends outside every cell");

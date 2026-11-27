@@ -188,6 +188,9 @@ namespace bitvf {
       /// otswap::SelectionCounts::boxLimits; empty without them.
       std::optional<otswap::BoxLimits> limits;
 
+      /// Whether the box is periodic; box is then set and is the period.
+      bool periodic = false;
+
       /// The number of tracers moved onto the box edge; 0 outside the
       /// otswap::Result overload.
       std::size_t tracersMoved = 0;
@@ -215,6 +218,7 @@ namespace bitvf {
                          double mps,
                          const Config& config,
                          const std::optional<otswap::BoxLimits>& limits,
+                         bool periodic,
                          const std::vector<std::int64_t>& ids,
                          const DivergenceGrid* grid);
 
@@ -358,7 +362,9 @@ namespace bitvf {
      *  @param fn the public function that starts the messages; empty when the caller adds its own
      *  @param name the name of the grid in the messages
      *  @exception Error on an inconsistent field, or on a different mps
-     *  when it must match
+     *  when it must match. A periodic grid is checked with the rules of
+     *  DivergenceGrid's periodic box in place of those on the counts and
+     *  on cellSize.
      */
     void check_box_grid (const DivergenceGrid& grid, double mps, bool mpsMustMatch, const std::string& fn,
                          const std::string& name = "the grid to reuse");
@@ -372,13 +378,25 @@ namespace bitvf {
     constexpr std::size_t kMaxCellsAxis = 2097151;
 
     /**
+     *  @brief Check the limits of a periodic box, after check_limits: each
+     *  side an integer multiple of the shortest, within a relative 1e-12,
+     *  the rule of otswap's periodic reconstructBox.
+     *  @param name the name of the limits in the message
+     *  @param fn the public function that starts the message; empty for
+     *  none
+     */
+    void check_periodic_box (const otswap::BoxLimits& limits, const std::string& name, const std::string& fn = "");
+
+    /**
      *  @brief Build the box grid of a search.
      *
      *  The extent is search.box when set, otherwise the bounding box of the
      *  tracers read and of the endpoints of their valid displacements. It is
      *  padded by 0.1 mps on each side and placed in a cube of cells as
-     *  DivergenceGrid describes. Only the fields that define the cells, and
-     *  mps, are set; the per-cell arrays are left empty.
+     *  DivergenceGrid describes. With search.periodic, the grid covers
+     *  search.box exactly, as DivergenceGrid describes for a periodic box.
+     *  Only the fields that define the cells, and mps, are set; the
+     *  per-cell arrays are left empty.
      *
      *  @param cellSizeMps the cell side in units of search.mps
      *  @exception Error if the grid would hold more cells than an int64
@@ -392,13 +410,23 @@ namespace bitvf {
      *  Every lookup of a point in a box grid goes through this function,
      *  so that a point falls in the same cell everywhere. A point on the
      *  lower face of a cell is in that cell; a point on the upper face of
-     *  the grid is outside.
+     *  the grid is outside. In a periodic grid every finite point is in a
+     *  cell: box_periodic_index on each axis.
      *
      *  @param x the point, x, y, z
      *  @return the row of the cell, or -1 when the point lies outside every
      *  cell
      */
     std::int64_t box_cell (const DivergenceGrid& grid, const double* x);
+
+    /**
+     *  @brief The index along axis k of the cell of a periodic grid that
+     *  holds coordinate x, before it is wrapped: floor((x - lower) /
+     *  cellSize), which may lie outside [0, nCellsAxis[k]) for a point
+     *  outside the box. Taken modulo nCellsAxis[k], it is the index
+     *  box_cell uses. x finite and within a few periods of the box.
+     */
+    std::int64_t box_periodic_index (const DivergenceGrid& grid, std::size_t k, double x);
 
     /// Fill DivergenceGrid::centre of a box grid from its defining fields.
     void box_centres (DivergenceGrid& grid);
@@ -488,13 +516,15 @@ namespace bitvf {
      *  that leaves its cell has a face in each of its two cells. Axis -1
      *  only when d is zero.
      *
-     *  @param cell the cell, (i, j, k)
+     *  @param cell the cell, (i, j, k); in a periodic grid, the cell
+     *  before it is wrapped (box_periodic_index), so that x or x + d lies
+     *  in it without wrapping
      *  @param x the start of the segment, x, y, z
      *  @param d the displacement, x, y, z
      *  @param start true for the cell of x, which the segment leaves;
      *  false for the cell of x + d, which it enters
      */
-    BoxFace box_face (const DivergenceGrid& grid, const std::array<std::size_t, 3>& cell,
+    BoxFace box_face (const DivergenceGrid& grid, const std::array<std::int64_t, 3>& cell,
                       const double* x, const double* d, bool start);
 
     /**

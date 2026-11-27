@@ -158,16 +158,35 @@ void bitvf::internal::box_basins (const BoxSearch* search, const BoxDivergence* 
 
       double num[3] = {0., 0., 0.};
       double den = 0.;
-      for (std::int64_t ii = lo[0]; ii <= hi[0]; ++ii)
-        for (std::int64_t jj = lo[1]; jj <= hi[1]; ++jj)
-          for (std::int64_t kk = lo[2]; kk <= hi[2]; ++kk) {
-            const std::int64_t nb = (ii * ny + jj) * nz + kk;
-            if (nb == c) continue;
-            num[0] += D[nb] * s * (double)(idx[0] - ii);
-            num[1] += D[nb] * s * (double)(idx[1] - jj);
-            num[2] += D[nb] * s * (double)(idx[2] - kk);
-            den += std::abs(D[nb]);
-          }
+      if (grid.periodic) {
+        std::int64_t from[3], to[3];
+        for (int a = 0; a < 3; ++a) {
+          from[a] = -std::min<std::int64_t>(1, n[a] / 2);
+          to[a] = std::min<std::int64_t>(1, (n[a] - 1) / 2);
+        }
+        for (std::int64_t di = from[0]; di <= to[0]; ++di)
+          for (std::int64_t dj = from[1]; dj <= to[1]; ++dj)
+            for (std::int64_t dk = from[2]; dk <= to[2]; ++dk) {
+              const std::int64_t nb = (((idx[0] + di + nx) % nx) * ny + (idx[1] + dj + ny) % ny) * nz +
+                                      (idx[2] + dk + nz) % nz;
+              if (nb == c) continue;
+              num[0] += D[nb] * s * (double)(-di);
+              num[1] += D[nb] * s * (double)(-dj);
+              num[2] += D[nb] * s * (double)(-dk);
+              den += std::abs(D[nb]);
+            }
+      }
+      else
+        for (std::int64_t ii = lo[0]; ii <= hi[0]; ++ii)
+          for (std::int64_t jj = lo[1]; jj <= hi[1]; ++jj)
+            for (std::int64_t kk = lo[2]; kk <= hi[2]; ++kk) {
+              const std::int64_t nb = (ii * ny + jj) * nz + kk;
+              if (nb == c) continue;
+              num[0] += D[nb] * s * (double)(idx[0] - ii);
+              num[1] += D[nb] * s * (double)(idx[1] - jj);
+              num[2] += D[nb] * s * (double)(idx[2] - kk);
+              den += std::abs(D[nb]);
+            }
       if (den == 0.) den = 1.;
 
       for (int a = 0; a < 3; ++a) {
@@ -182,6 +201,7 @@ void bitvf::internal::box_basins (const BoxSearch* search, const BoxDivergence* 
           x = step_until(x, true, [low, inverse, i] (const double y) { return (y - low) * inverse < i + 1.; });
         if ((x - low) * inverse < i)
           x = step_until(x, false, [low, inverse, i] (const double y) { return (y - low) * inverse >= i; });
+        if (grid.periodic && x >= grid.upper[a]) x = std::max(low, x - (grid.upper[a] - low));
         cat.centre[3 * (std::size_t)b + (std::size_t)a] = x;
       }
 
@@ -233,13 +253,16 @@ void bitvf::internal::box_basins (const BoxSearch* search, const BoxDivergence* 
       const std::int64_t step[3] = {ny * nz, nz, 1};
       for (int a = 0; a < 3; ++a)
         for (const std::int64_t d : {-1, 1}) {
-          const std::int64_t to = idx[a] + d;
+          std::int64_t to = idx[a] + d;
           if (to < 0 || to >= n[a]) {
-            out[g] += 1;
-            if (core) outCore[g] += 1;
-            continue;
+            if (grid.periodic) to = to < 0 ? to + n[a] : to - n[a];
+            else {
+              out[g] += 1;
+              if (core) outCore[g] += 1;
+              continue;
+            }
           }
-          const std::int64_t nb = c + d * step[a];
+          const std::int64_t nb = c + (to - idx[a]) * step[a];
           const std::int64_t h = voidIndex[nb] >= 0 ? voidIndex[nb] : (std::int64_t)nVoid + overdenseIndex[nb];
           if (h != g) phy[g] += 1;
         }
@@ -279,9 +302,11 @@ void bitvf::internal::box_basins (const BoxSearch* search, const BoxDivergence* 
 
   std::array<std::array<double, 2>, 3> limits;
   for (std::size_t a = 0; a < 3; ++a)
-    limits[a] = {lower[a] - s, lower[a] + (double)(n[a] + 1) * s};
+    limits[a] = grid.periodic ? std::array<double, 2>{lower[a], grid.upper[a]}
+                              : std::array<double, 2>{lower[a] - s, lower[a] + (double)(n[a] + 1) * s};
   meshsearch::MeshGrid::Options options;
   options.limits = limits;
+  options.periodic = {grid.periodic, grid.periodic, grid.periodic};
 
   std::unique_ptr<meshsearch::MeshGrid> mesh;
   try {
@@ -365,9 +390,16 @@ bitvf::TracerAssignment bitvf::internal::box_assignment (const BoxSearch& search
     result.overdenseIndex[(std::size_t)i] = o;
     const double* centre = v >= 0 ? &voids.centre[3 * (std::size_t)v] : &overdense.centre[3 * (std::size_t)o];
     const double* x = &tracers[3 * (std::size_t)i];
-    const double dx = x[0] - centre[0];
-    const double dy = x[1] - centre[1];
-    const double dz = x[2] - centre[2];
+    double dx = x[0] - centre[0];
+    double dy = x[1] - centre[1];
+    double dz = x[2] - centre[2];
+    if (grid.periodic) {
+      double* delta[3] = {&dx, &dy, &dz};
+      for (std::size_t k = 0; k < 3; ++k) {
+        const double period = grid.upper[k] - grid.lower[k];
+        *delta[k] -= period * std::floor(*delta[k] / period + 0.5);
+      }
+    }
     result.distance[(std::size_t)i] = std::sqrt(dx*dx + dy*dy + dz*dz);
   }
 

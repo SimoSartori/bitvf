@@ -312,7 +312,7 @@ namespace {
     std::uint64_t hash (const double cellSizeMps, bool& agrees) const
     {
       const internal::BoxSearch s = internal::check_box(tracers, displacement, valid, 4., config,
-                                                        limits, ids, nullptr);
+                                                        limits, false, ids, nullptr);
       DivergenceGrid g = internal::box_grid(s, cellSizeMps);
       internal::box_divergence(s, g);
       double wMax = 0.;

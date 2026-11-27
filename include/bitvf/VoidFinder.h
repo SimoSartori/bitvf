@@ -171,7 +171,10 @@ namespace bitvf {
    *  cube, not a sphere. When 3.5 sigma / s lies within 1e-9 relative of
    *  an integer, that integer is taken instead, so that a cell side
    *  rounded by one ulp gives the same cube. Below sigma = s / 3.5 the
-   *  cube holds the cell alone. In Mps, sigma is multiplied by the box
+   *  cube holds the cell alone. In a periodic box the cube wraps around
+   *  the faces: each cell enters once, at its minimum-image offset (on an
+   *  axis of n cells, from -floor(n / 2) to floor((n - 1) / 2) cells), and
+   *  no mean is cut at a face. In Mps, sigma is multiplied by the box
    *  mps.
    *
    *  Lightcone: the cells around are those whose centre lies closer than
@@ -279,8 +282,9 @@ namespace bitvf {
     /// - Detailed: as Normal, with one line per step of the search in the
     ///   order it runs, each with its time, and the values that describe
     ///   it: the mean particle separation and its source, the grid, its
-    ///   cell side and the box it covers, the smoothing sigma, the basins
-    ///   found by the watershed.
+    ///   cell side and the box it covers (followed by ", periodic" in a
+    ///   periodic box), the smoothing sigma, the basins found by the
+    ///   watershed.
     ///
     /// Each line is written as soon as its step finishes, by the calling
     /// thread, never inside a parallel region. A call that throws leaves
@@ -326,8 +330,10 @@ namespace bitvf {
    *  with the lowest cell index. A cell with no strictly smaller
    *  neighbour is a seed, so two adjacent cells of equal value with no
    *  smaller neighbour are both seeds. A basin is the seed and every cell
-   *  whose flow reaches it. In a box the grid is not periodic: a cell on
-   *  a face has fewer neighbours.
+   *  whose flow reaches it. In a box that is not periodic a cell on a face
+   *  of the grid has fewer neighbours; in a periodic box the neighbours
+   *  wrap around the faces, each neighbouring cell counted once (on an
+   *  axis of fewer than three cells, the cells on both sides coincide).
    */
   struct BasinCatalog {
 
@@ -338,7 +344,9 @@ namespace bitvf {
     /// neighbouring cells n, with div the field the watershed split and
     /// s = -1 for a void, +1 for an overdense basin (towards lower divergence
     /// in a void, higher in an overdense basin), and kept inside the seed
-    /// cell. Flat, [basin][xyz].
+    /// cell. In a periodic box the neighbours wrap around the faces, x_n -
+    /// x0 is the minimum-image offset, and the centre is wrapped into
+    /// [lower, upper) of the box. Flat, [basin][xyz].
     std::vector<double> centre;
 
     /// Sky coordinates of centre: right ascension, declination, redshift;
@@ -367,7 +375,8 @@ namespace bitvf {
     /// Density contrast within 2 mps of the centre, the sphere closed. In
     /// a box, n_t over its volume, divided by the mean density mps^-3,
     /// minus 1, with n_t the tracers the search reads (inside the limits
-    /// and the reused grid) in the sphere. In a lightcone, within 2 mps(z)
+    /// and the reused grid) in the sphere, with minimum-image distances in
+    /// a periodic box. In a lightcone, within 2 mps(z)
     /// at the centre's redshift, n_t / (n_r N_t / N_r) - 1, with n_t and
     /// n_r the tracers and randoms in the sphere and N_t / N_r one ratio of
     /// the tracers to the randoms over the whole search (Counts::randoms);
@@ -389,7 +398,8 @@ namespace bitvf {
     /// first and the last declination ring of a shell unless its edge is
     /// on a pole, and the first and the last sector of a ring that is not a
     /// full circle. A masked cell that touches a basin's cell only along
-    /// an edge or at a corner does not count.
+    /// an edge or at a corner does not count. A periodic box has no
+    /// boundary: always 0.
     std::vector<std::uint8_t> edgeFlag;
 
     /// Fraction of the basin's surface that lies on the boundary of
@@ -398,7 +408,7 @@ namespace bitvf {
     /// basins; 1 for a basin that fills the grid. In a lightcone, the area
     /// its cells share with masked cells plus their area on the border,
     /// over that area plus the area they share with cells of other basins;
-    /// 0 when that sum is not positive.
+    /// 0 when that sum is not positive. Always 0 in a periodic box.
     std::vector<double> contamination;
 
     /// Tracers starting in the cells of the core: the count behind
@@ -443,6 +453,18 @@ namespace bitvf {
    *  lower face moves down by S / 2 and its upper face up by S / 4, so the
    *  box lies inside the cells, closer to the upper side. With limits the grid overhangs them.
    *
+   *  Periodic box (periodic set). The grid covers the box limits exactly,
+   *  without padding: lower and upper are the limits, and each side must
+   *  be an integer multiple of the shortest, L. With s0 the requested side
+   *  (Config::divergenceCellSize times mps), L is split into n =
+   *  ceil(L / s0) cells, one more when L / n rounds above s0; the cell
+   *  side is s = L / n, the largest not above s0 that divides the sides,
+   *  and an axis of side m L has m n cells, so nCellsAxis may differ on the
+   *  three axes. cellSizeMps is s / mps, the side used. A point lies in
+   *  the cell of its position wrapped into the box: on each axis, the
+   *  index floor((x - lower) / s) taken modulo the count, so a point on an
+   *  upper face lies in the first cell of that axis.
+   *
    *  Lightcone. Cells are numbered by shell, then declination ring, then
    *  right-ascension sector. The grid is rebuilt from its construction
    *  parameters (distanceMin, distanceMax, raMin, raMax, decMin, decMax,
@@ -472,7 +494,8 @@ namespace bitvf {
     std::size_t nCells = 0;
 
     /// Box, defines the cells: cell side, in coordinate units,
-    /// cellSizeMps times mps. In a result of findVoidsBoxFromField, the
+    /// cellSizeMps times mps; in a periodic box, the side L / n described
+    /// above, and cellSizeMps is cellSize / mps. In a result of findVoidsBoxFromField, the
     /// spacing (max - min) / (n - 1) of the centres along the axis with the
     /// most nodes, x before y before z on a tie, with cellSizeMps that
     /// spacing divided by mps. NaN in a lightcone.
@@ -487,15 +510,23 @@ namespace bitvf {
     /// Box, defines the cells: x, y, z of the upper face of the padded box
     /// as placed, in coordinate units. It lies below the last cell face,
     /// lower + nCellsAxis * cellSize; it is stored as built and never
-    /// recomputed from the other fields. NaN in a lightcone.
+    /// recomputed from the other fields. In a periodic box, the upper box
+    /// limits, which the last cell face meets up to rounding. NaN in a
+    /// lightcone.
     std::array<double, 3> upper = {std::numeric_limits<double>::quiet_NaN(),
                                    std::numeric_limits<double>::quiet_NaN(),
                                    std::numeric_limits<double>::quiet_NaN()};
 
     /// Box, defines the cells: cells along x, y, z, the same count on the
-    /// three axes but in a result of findVoidsBoxFromField, where they may
-    /// differ. 0 in a lightcone.
+    /// three axes but in a periodic box and in a result of
+    /// findVoidsBoxFromField, where they may differ. 0 in a lightcone.
     std::array<std::size_t, 3> nCellsAxis = {0, 0, 0};
+
+    /// Box, defines the cells: whether the grid is periodic, covering a
+    /// periodic box exactly (keyword PERIODIC of a divergence file). A
+    /// search reusing the grid must have the same periodicity. false in a
+    /// lightcone and in a result of findVoidsBoxFromField.
+    bool periodic = false;
 
     /// Box: the box limits of the search that filled the grid; the tracers
     /// outside them were skipped. Empty without limits and in a lightcone.
@@ -654,8 +685,9 @@ namespace bitvf {
     std::vector<std::int64_t> overdenseIndex;
 
     /// Distance from the centre of the tracer's basin, its void or its
-    /// overdense basin, in coordinate units; NaN for a tracer not in a
-    /// basin (not read by the search).
+    /// overdense basin, in coordinate units, of the minimum image in a
+    /// periodic box; NaN for a tracer not in a basin (not read by the
+    /// search).
     std::vector<double> distance;
 
     /// Lightcone: 0 when the tracer falls on an unobserved pixel of the
@@ -841,6 +873,12 @@ namespace bitvf {
     /// skipped. Empty without limits and in a lightcone.
     std::optional<otswap::BoxLimits> limits;
 
+    /// Box: whether the search ran in a periodic box, then on limits (the
+    /// periodic argument of findVoidsBox, otswap::Result::periodic, or a
+    /// periodic divergence grid). The files record it (keyword PERIODIC).
+    /// false in a lightcone and in a result of findVoidsBoxFromField.
+    bool periodic = false;
+
     /// Box: the mean particle separation the search used, in coordinate
     /// units: the one given, otswap::Result::mps, or a reused grid's. NaN
     /// in a lightcone.
@@ -920,6 +958,21 @@ namespace bitvf {
    *  With them, pass the limits the reconstruction used, or a valid
    *  displacement ending outside the grid is an error.
    *
+   *  @param periodic whether the box is periodic, for the displacements of
+   *  a periodic reconstruction (otswap::reconstructBox with periodic).
+   *  It requires limits, each side an integer multiple of the shortest
+   *  within a relative 1e-12, as otswap requires. The grid covers the
+   *  limits exactly (DivergenceGrid), and everything that stops at the
+   *  faces of a box that is not periodic wraps around them: the flow of
+   *  the watershed, the fill, the smoothing, the centres and the tracers
+   *  counted around them. A displacement is taken as given, a minimum
+   *  image as otswap computes it: the segment from the tracer to tracer
+   *  plus displacement crosses the faces of its start cell and of its end
+   *  cell, the cell of its end wrapped into the box, so that no valid
+   *  displacement ends outside the grid. A basin never touches a boundary
+   *  (BasinCatalog::edgeFlag and contamination are 0). The tracers
+   *  outside the limits are skipped as without periodic.
+   *
    *  @param ids the identity of each tracer, copied into Result::ids: one
    *  per tracer, no value twice; or empty.
    *
@@ -939,7 +992,9 @@ namespace bitvf {
    *    tracers, or a component of a displacement read, is not finite; if
    *    ids is neither empty nor of size nTracers, or holds a value twice;
    *  - if mps is not finite and positive; if a bound of the limits is not
-   *    finite, or a lower bound is not below the upper one;
+   *    finite, or a lower bound is not below the upper one; with periodic,
+   *    if the limits are missing, or a side is not an integer multiple of
+   *    the shortest;
    *  - on config: if smoothing.sigma is not finite and non-negative; if
    *    divergenceCellSize is set and not finite and positive; if
    *    nRealizationsMean is 0; if smoothing.sigma is positive but, in
@@ -950,9 +1005,15 @@ namespace bitvf {
    *    positive, cellSize not equal to cellSizeMps * mps bit for bit, a
    *    bound of lower or upper not finite or lower[k] not below upper[k], a
    *    count of nCellsAxis 0 or the three counts different, nCells not
-   *    their cube, a field of the lightcone set; if
-   *    config.divergenceCellSize is set;
-   *    if mps differs from grid->mps, compared bit for bit;
+   *    their cube, a field of the lightcone set; for a periodic grid, in
+   *    place of the rules on the counts and on cellSize: a side of the box
+   *    lower to upper not an integer multiple of the shortest, a count of
+   *    nCellsAxis 0, nCells not their product, cellSizeMps not equal to
+   *    cellSize / mps bit for bit, or a count times cellSize farther than
+   *    1e-9 relative from its side; if config.divergenceCellSize is set;
+   *    if mps differs from grid->mps, compared bit for bit; if the grid
+   *    is periodic and the search is not, or the other way round; if a
+   *    periodic grid's lower and upper differ from the limits;
    *  - on the data: if the search reads more than 4294967295 tracers, the
    *    most the count of delta2Mps supports; if no valid displacement is
    *    left to read; with limits
@@ -972,6 +1033,7 @@ namespace bitvf {
                        double mps,
                        const Config& config,
                        const std::optional<otswap::BoxLimits>& limits = std::nullopt,
+                       bool periodic = false,
                        const std::vector<std::int64_t>& ids = {},
                        const DivergenceGrid* grid = nullptr);
 
@@ -986,9 +1048,11 @@ namespace bitvf {
    *  of the tracers and the given randoms (of the tracers alone when the
    *  randoms were drawn). Every endpoint otswap computes lies inside it.
    *  The tracers flagged in otswap::Result::outsideBox are skipped without
-   *  being read. Given the same arrays and otswap::Result::box as the
-   *  limits, the result equals that of the overload above. Reports as
-   *  Config::verbosity describes.
+   *  being read. A periodic reconstruction (otswap::Result::periodic) is
+   *  searched in a periodic box on its box, as the overload above with
+   *  periodic. Given the same arrays and otswap::Result::box as the
+   *  limits, and otswap::Result::periodic as periodic, the result equals
+   *  that of the overload above. Reports as Config::verbosity describes.
    *
    *  @param reconstruction a box result of otswap::reconstructBox, or the
    *  mean of one: the Result read from a mean displacement file by
@@ -1029,7 +1093,10 @@ namespace bitvf {
    *  outsideBox lying outside box by more than the tolerance above, or at all when box
    *  limits are set; if its mps is not finite and positive
    *  and no grid is given; and as above, but for
-   *  the mps of the grid, which wins over the reconstruction's. A positive
+   *  the mps of the grid, which wins over the reconstruction's; if the
+   *  reconstruction is periodic and its box is not a valid periodic box,
+   *  or the grid's periodicity differs from the reconstruction's, or a
+   *  periodic grid's lower and upper differ from its box. A positive
    *  smoothing.sigma in Mps is checked against the mps of the search: the
    *  grid's when given, otherwise the reconstruction's.
    *
@@ -1069,8 +1136,9 @@ namespace bitvf {
    *  Result::divergence, Result::nRealizations and
    *  Result::config.nRealizationsMean, so the files written from the result
    *  record those of the field. Result::limits is the grid's limits,
-   *  Result::mps its mps, Result::config.divergenceCellSize its
-   *  cellSizeMps.
+   *  Result::periodic its periodic, Result::mps its mps,
+   *  Result::config.divergenceCellSize its cellSizeMps. A periodic grid is
+   *  searched in a periodic box, as findVoidsBox with periodic.
    *
    *  @param divergence a box grid holding the fields that define its cells,
    *  divergence and weight, and optionally nTracers, nDisplacements,
@@ -1599,23 +1667,30 @@ namespace bitvf {
    *  positive.
    *
    *  @param divergenceCellSize the cell side in units of mps, as
-   *  Config::divergenceCellSize; finite and positive.
+   *  Config::divergenceCellSize; finite and positive. In a periodic box,
+   *  the largest side not above it that divides the sides is used.
+   *
+   *  @param periodic whether the box is periodic, as the periodic of
+   *  findVoidsBox: the grid then covers box exactly.
    *
    *  @exception Error if a bound of box is not finite or a lower bound is
-   *  not below the upper one; if mps or divergenceCellSize is not finite
-   *  and positive; if the grid would hold more cells than an int64 index
-   *  can address.
+   *  not below the upper one; with periodic, if a side of box is not an
+   *  integer multiple of the shortest; if mps or divergenceCellSize is
+   *  not finite and positive; if the grid would hold more cells than an
+   *  int64 index can address.
    *
    *  @return the grid, with only the fields that define the cells set.
    */
-  DivergenceGrid boxGrid (const otswap::BoxLimits& box, double mps, double divergenceCellSize);
+  DivergenceGrid boxGrid (const otswap::BoxLimits& box, double mps, double divergenceCellSize,
+                          bool periodic = false);
 
   /**
    *  @brief The grid findVoidsBox builds from this reconstruction, bit for
    *  bit: on otswap::Result::box, with otswap::Result::mps.
    *
-   *  As the overload above. Without divergenceCellSize, the cell side is
-   *  the default for the reconstruction's realizations,
+   *  As the overload above, periodic when the reconstruction is
+   *  (otswap::Result::periodic). Without divergenceCellSize, the cell side
+   *  is the default for the reconstruction's realizations,
    *  min(1, (20 / nRealizations)^(1/3)) mps.
    *
    *  @param reconstruction a box result of otswap::reconstructBox, or the
@@ -1636,7 +1711,8 @@ namespace bitvf {
    *  lightconeGrid); if its nRealizations is 0; if its box is missing,
    *  has a bound not finite or a lower bound above the upper one, or
    *  differs from
-   *  selection.boxLimits when those are set; if its mps is not finite and
+   *  selection.boxLimits when those are set; if it is periodic and its box
+   *  is not a valid periodic box; if its mps is not finite and
    *  positive; if divergenceCellSize is set and not finite and positive;
    *  if the grid would hold more cells than an int64 index can address.
    *

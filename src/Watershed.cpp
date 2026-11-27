@@ -59,29 +59,61 @@ void bitvf::internal::box_watershed (DivergenceGrid& grid, BoxBasins& basins)
 
   std::unique_ptr<std::int64_t[]> flow(new std::int64_t[(std::size_t)C]);
 
+  if (grid.periodic) {
+    const std::int64_t n[3] = {nx, ny, nz};
+    std::int64_t lo[3], hi[3];
+    for (int a = 0; a < 3; ++a) {
+      lo[a] = -std::min<std::int64_t>(1, n[a] / 2);
+      hi[a] = std::min<std::int64_t>(1, (n[a] - 1) / 2);
+    }
 #pragma omp parallel for schedule(static)
-  for (std::int64_t line = 0; line < nLines; ++line) {
-    const std::int64_t i = line / ny;
-    const std::int64_t j = line % ny;
-    const std::int64_t i0 = std::max<std::int64_t>(0, i - 1), i1 = std::min(nx - 1, i + 1);
-    const std::int64_t j0 = std::max<std::int64_t>(0, j - 1), j1 = std::min(ny - 1, j + 1);
-    for (std::int64_t k = 0; k < nz; ++k) {
-      const std::int64_t c = line * nz + k;
-      const std::int64_t k0 = std::max<std::int64_t>(0, k - 1), k1 = std::min(nz - 1, k + 1);
-      double minVal = D[c];
-      std::int64_t target = c;
-      for (std::int64_t ii = i0; ii <= i1; ++ii)
-        for (std::int64_t jj = j0; jj <= j1; ++jj)
-          for (std::int64_t kk = k0; kk <= k1; ++kk) {
-            const std::int64_t nb = ii * nyz + jj * nz + kk;
-            if (nb == c) continue;
-            if (D[nb] < minVal) {
-              minVal = D[nb];
-              target = nb;
+    for (std::int64_t line = 0; line < nLines; ++line) {
+      const std::int64_t i = line / ny;
+      const std::int64_t j = line % ny;
+      for (std::int64_t k = 0; k < nz; ++k) {
+        const std::int64_t c = line * nz + k;
+        double minVal = D[c];
+        std::int64_t target = c;
+        for (std::int64_t di = lo[0]; di <= hi[0]; ++di)
+          for (std::int64_t dj = lo[1]; dj <= hi[1]; ++dj)
+            for (std::int64_t dk = lo[2]; dk <= hi[2]; ++dk) {
+              const std::int64_t nb = ((i + di + nx) % nx) * nyz + ((j + dj + ny) % ny) * nz + (k + dk + nz) % nz;
+              if (nb == c) continue;
+              if (D[nb] < minVal || (D[nb] == minVal && target != c && nb < target)) {
+                minVal = D[nb];
+                target = nb;
+              }
             }
-          }
-      flow[c] = target;
-      label[c] = -1;
+        flow[c] = target;
+        label[c] = -1;
+      }
+    }
+  }
+  else {
+#pragma omp parallel for schedule(static)
+    for (std::int64_t line = 0; line < nLines; ++line) {
+      const std::int64_t i = line / ny;
+      const std::int64_t j = line % ny;
+      const std::int64_t i0 = std::max<std::int64_t>(0, i - 1), i1 = std::min(nx - 1, i + 1);
+      const std::int64_t j0 = std::max<std::int64_t>(0, j - 1), j1 = std::min(ny - 1, j + 1);
+      for (std::int64_t k = 0; k < nz; ++k) {
+        const std::int64_t c = line * nz + k;
+        const std::int64_t k0 = std::max<std::int64_t>(0, k - 1), k1 = std::min(nz - 1, k + 1);
+        double minVal = D[c];
+        std::int64_t target = c;
+        for (std::int64_t ii = i0; ii <= i1; ++ii)
+          for (std::int64_t jj = j0; jj <= j1; ++jj)
+            for (std::int64_t kk = k0; kk <= k1; ++kk) {
+              const std::int64_t nb = ii * nyz + jj * nz + kk;
+              if (nb == c) continue;
+              if (D[nb] < minVal) {
+                minVal = D[nb];
+                target = nb;
+              }
+            }
+        flow[c] = target;
+        label[c] = -1;
+      }
     }
   }
 

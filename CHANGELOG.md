@@ -41,6 +41,23 @@
   `run_lightcone_from_cartesian`): `runLightcone` from Cartesian tracers and
   randoms with a distance cut; the distance table is optional, required only
   for the correction of redshift-space distortions.
+- Periodic boxes: `findVoidsBox` (arrays) takes `bool periodic` right
+  after the limits, which it requires (each side an integer multiple of the
+  shortest, as otswap's periodic `reconstructBox`); positional calls that
+  pass `ids` or `grid` must insert it. The `otswap::Result` overload and
+  `boxGrid(Result)` read `otswap::Result::periodic`; `boxGrid(box, mps,
+  cell, periodic)`. The grid covers the box exactly with cubic cells of the
+  largest side not above the requested one that divides the sides, so the
+  counts may differ per axis; `Result::config.divergenceCellSize` records
+  the side used. The watershed, the fill, the smoothing (circular), the
+  centres, the densities and the tracer distances wrap around the faces;
+  displacements cross the faces into the cell of their wrapped end;
+  `edgeFlag` and `contamination` are 0. New `DivergenceGrid::periodic` and
+  `Result::periodic` (Python `periodic`); a grid is reused only by a search
+  of the same periodicity. Files write `PERIODIC = 1`, and
+  `readDivergence` reads it. Python: `periodic` argument of
+  `find_voids_box` and `box_grid`; `box_grid`'s error now names the
+  arguments given with a reconstruction.
 
 ## 0.1.0 — 2026-11-23
 

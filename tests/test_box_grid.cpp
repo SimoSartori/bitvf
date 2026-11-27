@@ -81,7 +81,7 @@ namespace {
 
     internal::BoxSearch search () const
     {
-      return internal::check_box(tracers, displacement, valid, kMps, config, limits, {},
+      return internal::check_box(tracers, displacement, valid, kMps, config, limits, false, {},
                                  nullptr);
     }
   };

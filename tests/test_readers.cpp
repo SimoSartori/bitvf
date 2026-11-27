@@ -136,7 +136,7 @@ namespace {
 
     Result run () const
     {
-      return findVoidsBox(tracers, displacement, valid, kMps, config, limits, ids, grid);
+      return findVoidsBox(tracers, displacement, valid, kMps, config, limits, false, ids, grid);
     }
   };
 

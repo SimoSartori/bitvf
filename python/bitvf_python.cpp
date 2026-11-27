@@ -1361,9 +1361,12 @@ NB_MODULE(_bitvf, m)
     .def_prop_ro("lower", [] (const bitvf::DivergenceGrid& g) { return triple(g.lower); },
                  "x, y, z of the lower grid face, in coordinate units.")
     .def_prop_ro("upper", [] (const bitvf::DivergenceGrid& g) { return triple(g.upper); },
-                 "x, y, z of the upper face of the padded box as placed, in coordinate units.")
+                 "x, y, z of the upper face of the padded box as placed, in coordinate units; in a periodic "
+                 "box, the upper box limits.")
     .def_prop_ro("n_cells_axis", [] (const bitvf::DivergenceGrid& g) { return triple(g.nCellsAxis); },
                  "Cells along x, y, z.")
+    .def_prop_ro("periodic", [] (const bitvf::DivergenceGrid& g) { return g.periodic; },
+                 "Whether the grid covers a periodic box exactly; False in a lightcone.")
     .def_prop_ro("limits", [] (const bitvf::DivergenceGrid& g) { return box_or_none(g.limits); },
                  "The box limits of the search that filled the grid, or None.")
     .def_prop_ro("n_realizations", [] (const bitvf::DivergenceGrid& g) { return g.nRealizations; })
@@ -1539,6 +1542,8 @@ NB_MODULE(_bitvf, m)
                  "(0,) elsewhere.")
     .def_prop_ro("limits", [] (const bitvf::Result& r) { return box_or_none(r.limits); },
                  "Box: the box limits of the search, or None.")
+    .def_prop_ro("periodic", [] (const bitvf::Result& r) { return r.periodic; },
+                 "Box: whether the search ran in a periodic box; False in a lightcone and a field result.")
     .def_prop_ro("mps", [] (const bitvf::Result& r) { return r.mps; },
                  "Box: the mean particle separation the search used, in coordinate units; NaN in a "
                  "lightcone and in a field result given none.")
@@ -1628,7 +1633,7 @@ NB_MODULE(_bitvf, m)
 
   m.def("find_voids_box",
       [] (nb::handle first, nb::handle displacement, nb::handle valid, nb::handle mps, nb::handle box,
-          nb::handle configArg, nb::handle ids, nb::handle grid) {
+          nb::handle periodic, nb::handle configArg, nb::handle ids, nb::handle grid) {
         bitvf::Config config = instance<bitvf::Config>(configArg, "config", "a bitvf.Config");
         const bitvf::DivergenceGrid* reused = grid_or_null(grid);
         LiveReport report;
@@ -1639,6 +1644,7 @@ NB_MODULE(_bitvf, m)
           if (!valid.is_none()) given.push_back("valid");
           if (!mps.is_none()) given.push_back("mps");
           if (!box.is_none()) given.push_back("box");
+          if (!periodic.is_none()) given.push_back("periodic");
           if (!ids.is_none()) given.push_back("ids");
           if (!given.empty())
             throw bitvf::Error("find_voids_box: " + listed(given) + (given.size() == 1 ? " does" : " do") +
@@ -1669,13 +1675,16 @@ NB_MODULE(_bitvf, m)
         }
         const double separation = to_double(mps, "mps");
         const std::optional<otswap::BoxLimits> limits = to_box(box, "box");
+        const bool isPeriodic = !periodic.is_none() && to_bool(periodic, "periodic");
         const std::vector<std::int64_t> identity = ids_value(ids, n);
         return result_object(report.run([&] {
-          return bitvf::findVoidsBox(tracers, displacements, validity, separation, config, limits, identity, reused);
+          return bitvf::findVoidsBox(tracers, displacements, validity, separation, config, limits, isPeriodic,
+                                     identity, reused);
         }));
       },
       "tracers"_a.none(), "displacement"_a.none() = nb::none(), "valid"_a.none() = nb::none(), nb::kw_only(),
-      "mps"_a.none() = nb::none(), "box"_a.none() = nb::none(), "config"_a.none() = bitvf::Config(),
+      "mps"_a.none() = nb::none(), "box"_a.none() = nb::none(), "periodic"_a.none() = nb::none(),
+      "config"_a.none() = bitvf::Config(),
       "ids"_a.none() = nb::none(), "grid"_a.none() = nb::none(),
       "Find voids and overdense basins in a box, from arrays or from an otswap.Result.");
 
@@ -1716,11 +1725,16 @@ NB_MODULE(_bitvf, m)
       "Find voids and overdense basins in a field given at the centres of the cells of a box lattice.");
 
   m.def("box_grid",
-      [] (nb::handle reconstruction, nb::handle box, nb::handle mps, nb::handle cellSize) {
+      [] (nb::handle reconstruction, nb::handle box, nb::handle mps, nb::handle cellSize, nb::handle periodic) {
         if (!reconstruction.is_none()) {
           const otswap::Result& r = instance<otswap::Result>(reconstruction, "reconstruction", "an otswap.Result");
-          if (!box.is_none() || !mps.is_none())
-            throw bitvf::Error("box_grid: box and mps do not apply to a reconstruction");
+          std::vector<std::string> given;
+          if (!box.is_none()) given.push_back("box");
+          if (!mps.is_none()) given.push_back("mps");
+          if (!periodic.is_none()) given.push_back("periodic");
+          if (!given.empty())
+            throw bitvf::Error("box_grid: " + listed(given) + (given.size() == 1 ? " does" : " do") +
+                               " not apply to a reconstruction");
           const std::optional<double> size = to_optional_double(cellSize, "cell_size");
           nb::gil_scoped_release released;
           return bitvf::boxGrid(r, size);
@@ -1730,11 +1744,12 @@ NB_MODULE(_bitvf, m)
         const otswap::BoxLimits limits = *to_box(box, "box");
         const double separation = to_double(mps, "mps");
         const double size = to_double(cellSize, "cell_size");
+        const bool isPeriodic = !periodic.is_none() && to_bool(periodic, "periodic");
         nb::gil_scoped_release released;
-        return bitvf::boxGrid(limits, separation, size);
+        return bitvf::boxGrid(limits, separation, size, isPeriodic);
       },
       "reconstruction"_a.none() = nb::none(), nb::kw_only(), "box"_a.none() = nb::none(),
-      "mps"_a.none() = nb::none(), "cell_size"_a.none() = nb::none(),
+      "mps"_a.none() = nb::none(), "cell_size"_a.none() = nb::none(), "periodic"_a.none() = nb::none(),
       "The grid find_voids_box builds on box limits, or from a reconstruction, bit for bit.");
 
   m.def("watershed_box",
