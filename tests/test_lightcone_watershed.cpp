@@ -105,7 +105,7 @@ namespace {
       sky.push_back(otswap::maths::asin(uniform(otswap::maths::sin(-0.3), otswap::maths::sin(0.3))));
       sky.push_back(uniform(0.25, 0.4));
     }
-    const internal::LightconeExtent e = internal::lightcone_extent(sky, {}, {}, {}, table());
+    const internal::LightconeExtent e = internal::lightcone_extent(sky, {}, {}, {}, &table());
     DivergenceGrid record;
     record.geometry = otswap::Geometry::Lightcone;
     record.distanceMin = e.distanceMin;
@@ -118,7 +118,7 @@ namespace {
     record.mpsProfile.redshift = {0.1, 0.5};
     record.mpsProfile.mps = {5., 6.};
     const otswap::Mask mask(std::vector<double>(12, 1.), otswap::PixelOrdering::Ring);
-    LightconeGrid g = internal::lightcone_grid(record, table(), mask);
+    LightconeGrid g = internal::lightcone_grid(record, &table(), mask);
     for (std::size_t c = 0; c < g.cells.nCells; c += 23) g.cells.masked[c] = 1;
     DivergenceGrid& cells = g.cells;
     cells.divergence.assign(cells.nCells, 0.);

@@ -382,8 +382,9 @@ int main ()
       change(b);
       refused(write_divergence, b, message, what);
     };
-    bad([] (Result& b) { b.distances.reset(); }, "writeDivergence: the result is malformed: it holds no distance table",
-        "no distance table");
+    bad([] (Result& b) { b.distances.reset(); },
+        "writeDivergence: the result is malformed: it holds an mps profile in redshift and no distance table",
+        "a profile in redshift, no distance table");
     bad([] (Result& b) { b.mpsProfile = otswap::MpsProfile(); },
         "writeDivergence: the result is malformed: it holds no mps profile",
         "no mps profile");

@@ -136,7 +136,8 @@ def same_double(a, b):
 
 
 def catalog_arrays(c):
-    return {"centre": c.centre, "centre_sky": c.centre_sky, "radius": c.radius, "radius_ext": c.radius_ext,
+    return {"centre": c.centre, "centre_sky": c.centre_sky, "centre_distance": c.centre_distance,
+            "radius": c.radius, "radius_ext": c.radius_ext,
             "delta_av": c.delta_av, "delta_2mps": c.delta_2mps, "edge_flag": c.edge_flag,
             "contamination": c.contamination, "n_tracers": c.n_tracers, "field_centre": c.field_centre}
 

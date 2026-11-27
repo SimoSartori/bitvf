@@ -132,7 +132,7 @@ namespace {
     out.first.ids = ids();
     out.grid = lightconeGrid(out.first, randoms(), full_mask(), c.voids.divergenceCellSize);
     out.real = otswap::realSpaceLightcone(out.first, table(), c.rsd->bias, c.rsd->sigma, c.rsd->correction);
-    const internal::LightconeGrid lc = internal::lightcone_grid(out.grid, table(), full_mask(), true);
+    const internal::LightconeGrid lc = internal::lightcone_grid(out.grid, &table(), full_mask(), true);
     out.pass = internal::lightcone_second_pass(out.real, lc, table(), c.cut, ids());
     return out;
   }
@@ -321,7 +321,7 @@ int main ()
     flat.redshift = {0., 0.5};
     flat.mps = {40., 40.};
     const DivergenceGrid record = lightconeGrid(tracers(), randoms(), full_mask(), table(), flat, 1.);
-    const internal::LightconeGrid lc = internal::lightcone_grid(record, table(), full_mask(), true);
+    const internal::LightconeGrid lc = internal::lightcone_grid(record, &table(), full_mask(), true);
     check(lc.cells.nCells <= 3000, "the grid is small");
 
     otswap::RealSpaceCatalog real;
@@ -534,7 +534,7 @@ int main ()
     // The test mask hides nothing here, so the second-pass randoms cut and the grid decide the counts.
     const std::vector<double> external = patch(1500, 13);
     const Chain ref = chain(c);
-    const internal::LightconeGrid lc = internal::lightcone_grid(ref.grid, table(), full_mask(), true);
+    const internal::LightconeGrid lc = internal::lightcone_grid(ref.grid, &table(), full_mask(), true);
     const internal::ExternalSelection kept =
       internal::select_external_randoms(external, full_mask(), table(), c.cut, "test");
     const std::vector<std::size_t> inside = internal::external_in_grid(external, kept.rows, lc, table());

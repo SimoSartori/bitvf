@@ -342,8 +342,15 @@ namespace bitvf {
     std::vector<double> centre;
 
     /// Sky coordinates of centre: right ascension, declination, redshift;
-    /// radians. Flat, [basin][3] in a lightcone; empty in a box.
+    /// radians. The redshift is NaN without a distance table, and outside
+    /// the table with an mps profile in distance. Flat, [basin][3] in a
+    /// lightcone; empty in a box.
     std::vector<double> centreSky;
+
+    /// Comoving distance of centre from the observer, in coordinate units,
+    /// with or without a distance table. One per basin in a lightcone;
+    /// empty in a box.
+    std::vector<double> centreDistance;
 
     /// Radius of the sphere with the volume of the core, in coordinate units.
     std::vector<double> radius;
@@ -537,9 +544,9 @@ namespace bitvf {
     /// a result of findVoidsBoxFromField given no mps (cellSizeMps too).
     double mps = std::numeric_limits<double>::quiet_NaN();
 
-    /// Lightcone: the mps(z) profile the grid was built with; the shells,
-    /// the smoothing in mps and the delta2Mps radius of a search that
-    /// reuses the grid follow it. Empty in a box.
+    /// Lightcone: the mps profile the grid was built with, in redshift or
+    /// in distance; the shells, the smoothing in mps and the delta2Mps
+    /// radius of a search that reuses the grid follow it. Empty in a box.
     otswap::MpsProfile mpsProfile;
 
     /// Lightcone, descriptive: the limits of each cell as built, radians
@@ -557,7 +564,8 @@ namespace bitvf {
     std::vector<double> centre;
 
     /// Sky coordinates of each cell centre: right ascension, declination,
-    /// redshift; radians. Flat, [cell][3] in a lightcone; empty in a box.
+    /// redshift; radians. The redshift is NaN as in BasinCatalog::centreSky.
+    /// Flat, [cell][3] in a lightcone; empty in a box.
     std::vector<double> centreSky;
 
     /// The divergence of each cell, before smoothing; what the watershed
@@ -655,7 +663,8 @@ namespace bitvf {
     std::vector<std::uint8_t> inMask;
 
     /// Lightcone: 0 when the tracer lies outside the redshift cut of the
-    /// search, and so was skipped; all 1 without a cut. Empty in a box.
+    /// search, or the distance cut of a Cartesian search, and so was
+    /// skipped; all 1 without a cut. Empty in a box.
     std::vector<std::uint8_t> inCut;
 
     /// Box: 0 when the tracer lies outside the box limits, and so was
@@ -716,6 +725,17 @@ namespace bitvf {
     /// redshift cut, removed. A random both masked and outside the cut counts
     /// only in randomsOutsideMask. 0 in a box.
     std::size_t randomsOutsideRedshiftCut = 0;
+
+    /// Cartesian lightcone search: of the tracers on observed pixels, those
+    /// outside the distance cut, and so skipped, counted as
+    /// tracersOutsideRedshiftCut is; tracersOutsideRedshiftCut is then 0.
+    /// 0 in a search from sky positions and in a box.
+    std::size_t tracersOutsideDistanceCut = 0;
+
+    /// Cartesian lightcone search: of the randoms on observed pixels, those
+    /// outside the distance cut, removed, counted as
+    /// randomsOutsideRedshiftCut is. 0 elsewhere.
+    std::size_t randomsOutsideDistanceCut = 0;
 
     /// Lightcone: of the tracers read, those on an observed pixel whose
     /// cell is masked (its centre falls on an unobserved pixel,
@@ -826,12 +846,13 @@ namespace bitvf {
     /// in a lightcone.
     double mps = std::numeric_limits<double>::quiet_NaN();
 
-    /// Lightcone: the mps(z) profile the search used, a reused grid's when
-    /// one was given. Empty in a box.
+    /// Lightcone: the mps profile the search used, in redshift or in
+    /// distance, a reused grid's when one was given. Empty in a box.
     otswap::MpsProfile mpsProfile;
 
     /// Lightcone: the distance table of the search; coordinates are in
-    /// Mpc/h when it comes from otswap's cosmology. Null in a box.
+    /// Mpc/h when it comes from otswap's cosmology. Null in a box and in a
+    /// Cartesian search given no table.
     std::shared_ptr<const otswap::DistanceTable> distances;
 
     /// Lightcone: the NSIDE of the mask the search was given
@@ -840,8 +861,13 @@ namespace bitvf {
 
     /// Lightcone: the closed range of observed redshift the search kept,
     /// which the files record when a bound is finite. The default cuts
-    /// nothing, as in a box.
+    /// nothing, as in a box and in a Cartesian search.
     otswap::RedshiftCut redshiftCut;
+
+    /// Cartesian lightcone search: the closed range of comoving distance
+    /// from the origin the search kept, in coordinate units. The default
+    /// cuts nothing, as in a box and in a search from sky positions.
+    otswap::DistanceCut distanceCut;
 
     /// What the search counted.
     Counts counts;
@@ -1208,7 +1234,7 @@ namespace bitvf {
    *  @par Grid
    *  Without grid, it covers the tracers and randoms kept: their range of
    *  comoving distance, right ascension and declination. Its cells are
-   *  Config::divergenceCellSize times mps(z) wide at the centre of each
+   *  Config::divergenceCellSize times the mps wide at the centre of each
    *  shell. A cell whose centre falls on an unobserved pixel is masked
    *  (DivergenceGrid::masked): it holds no divergence and belongs to no
    *  basin. A valid displacement whose start or end lies in a masked cell,
@@ -1246,12 +1272,13 @@ namespace bitvf {
    *  distance unit (Mpc/h when it comes from otswap's cosmology).
    *  Result::distances holds a copy.
    *
-   *  @param mps the mean particle separation as a function of redshift,
-   *  otswap::Result::mpsProfile of the reconstruction. It sets the cell
-   *  size of each shell, a smoothing in Mps, the mean density of deltaAv
-   *  and the radius of delta2Mps. It must be positive over the redshifts
-   *  of the tracers and randoms kept. With grid, it must equal the grid's
-   *  profile bit for bit.
+   *  @param mps the mean particle separation, otswap::Result::mpsProfile of
+   *  the reconstruction: a profile in redshift, read at the redshift of
+   *  each distance through the table, or in comoving distance, read at
+   *  the distance. It sets the cell size of each shell, a smoothing in
+   *  Mps, the mean density of deltaAv and the radius of delta2Mps. It must
+   *  be positive over the tracers and randoms kept. With grid, it must
+   *  equal the grid's profile bit for bit.
    *
    *  @param config the parameters of the search.
    *
@@ -1282,9 +1309,9 @@ namespace bitvf {
    *    if ids is neither empty nor of size nTracers, or holds a value
    *    twice;
    *  - if a bound of the redshift cut is NaN or its lower bound exceeds the
-   *    upper one; if the mps profile is empty, its lists differ in size,
-   *    an entry is not finite, its redshifts are not strictly increasing
-   *    or an mps is not positive;
+   *    upper one; if the mps profile is empty, holds both redshift and
+   *    distance nodes, its lists differ in size, an entry is not finite,
+   *    its nodes are not strictly increasing or an mps is not positive;
    *  - on config as findVoidsBox, and if config.divergenceCellSize is set
    *    with a grid;
    *  - on grid: if it is not a lightcone grid; if a field that defines the
@@ -1297,8 +1324,9 @@ namespace bitvf {
    *    after the mask, the cut and a reused grid; if the search reads more
    *    than 4294967295 tracers or randoms, the most the counts of
    *    delta2Mps support; if the mps profile is not positive over the
-   *    redshifts the grid spans; if the grid reaches a distance outside
-   *    the distance table, has a shell with no declination ring or a full
+   *    range the grid spans; if, with a profile in redshift, the grid
+   *    reaches a distance outside the distance table; if the grid has a
+   *    shell with no declination ring or a full
    *    ring with no sector (use a smaller cell or a central sphere), or
    *    needs more than 2097151 shells, rings or sectors (increase the cell
    *    size); if every valid displacement read is rejected; if the
@@ -1324,44 +1352,61 @@ namespace bitvf {
   /**
    *  @brief Find voids and overdense basins in a lightcone, with the
    *  tracers and randoms given as Cartesian positions, the observer at the
-   *  origin.
+   *  origin; no cosmology needed.
    *
-   *  As findVoidsLightcone from sky positions. The sky coordinates of
-   *  every row are computed first with otswap::toSky and the distance
-   *  table given: the right ascension folded into [0, 2 pi), the
-   *  declination, and the redshift at the row's distance from the origin.
-   *  They alone decide the mask, the redshift cut and the cell of every
-   *  tracer and random; the Cartesian positions are those the
+   *  As findVoidsLightcone from sky positions, with every tracer and
+   *  random located by the comoving distance, right ascension (in
+   *  [0, 2 pi)) and declination otswap::pointToSky gives from its
+   *  position. They alone decide the mask, the distance cut and the cell
+   *  of every tracer and random; the Cartesian positions are those the
    *  displacements start from. A position and its sky coordinates can then
    *  disagree on a cell only by rounding, for a point within rounding of a
-   *  cell edge.
+   *  cell edge. No redshift is read: a distance table is needed only for an
+   *  mps profile in redshift, and otherwise fills the redshifts of the
+   *  outputs (BasinCatalog::centreSky, DivergenceGrid::centreSky), NaN
+   *  without one.
    *
-   *  Every row must be finite, must not lie at the origin, and must lie
-   *  within the distance table, rows on unobserved pixels or outside the
-   *  cut included, since its sky coordinates decide whether it is kept. A
-   *  table covering a wider redshift range than the catalogue's is a safe
-   *  choice.
+   *  Every row must be finite and must not lie at the origin, rows on
+   *  unobserved pixels or outside the cut included.
    *
-   *  @param tracers 3 per tracer, x, y, z, in the unit of the distance
-   *  table
+   *  @param tracers 3 per tracer, x, y, z, in coordinate units (those of
+   *  the distance table when one is given)
+   *  @param displacement, valid as findVoidsLightcone from sky positions,
+   *  from the positions given
    *  @param randoms as tracers, for the randoms; required
-   *  @param displacement, valid, mask, distances, mps, config, redshiftCut,
-   *  ids, grid as findVoidsLightcone from sky positions
-   *  @exception Error as findVoidsLightcone from sky positions, and if a
-   *  row of tracers or randoms is not finite, lies at the origin, or lies
-   *  at a distance outside the distance table; the message names the
-   *  object
-   *  @return as findVoidsLightcone from sky positions
+   *  @param mask, config, ids as findVoidsLightcone from sky positions
+   *  @param mps the mean particle separation, in comoving distance as
+   *  otswap's Cartesian reconstructLightcone measures it, or in redshift
+   *  with a distance table; otherwise as findVoidsLightcone from sky
+   *  positions
+   *  @param distances optional; the redshift-distance table, required with
+   *  a profile in redshift. Result::distances holds a copy, null without
+   *  one.
+   *  @param distanceCut the closed range of comoving distance from the
+   *  origin searched, in coordinate units; the default cuts nothing. Pass
+   *  the cut of the reconstruction. Tracers and randoms outside it are
+   *  handled as outside the redshift cut of the sky overload, counted in
+   *  Counts::tracersOutsideDistanceCut and randomsOutsideDistanceCut.
+   *  @param grid as findVoidsLightcone from sky positions, its cells
+   *  rebuilt with the call's distance table, if any, and mask
+   *  @exception Error as findVoidsLightcone from sky positions, on the
+   *  distance cut instead of the redshift cut, and if a row of tracers or
+   *  randoms is not finite or lies at the origin, the message naming the
+   *  object; if the mps profile, given or of the grid, is in redshift and
+   *  no distance table is given; with a profile in redshift, if the
+   *  tracers and randoms kept reach a distance outside the table
+   *  @return as findVoidsLightcone from sky positions, with
+   *  Result::distanceCut set and Result::redshiftCut the default
    */
   Result findVoidsLightconeFromCartesian (const std::vector<double>& tracers,
                                           const std::vector<double>& displacement,
                                           const std::vector<std::uint8_t>& valid,
                                           const std::vector<double>& randoms,
                                           const otswap::Mask& mask,
-                                          const otswap::DistanceTable& distances,
                                           const otswap::MpsProfile& mps,
                                           const Config& config,
-                                          const otswap::RedshiftCut& redshiftCut = {},
+                                          const otswap::DistanceTable* distances = nullptr,
+                                          const otswap::DistanceCut& distanceCut = {},
                                           const std::vector<std::int64_t>& ids = {},
                                           const DivergenceGrid* grid = nullptr);
 
@@ -1378,10 +1423,12 @@ namespace bitvf {
    *  redshift cut (otswap::SelectionCounts::redshiftCut). Reports as
    *  Config::verbosity describes.
    *
-   *  @param reconstruction a lightcone result of
+   *  @param reconstruction a lightcone result of a sky overload of
    *  otswap::reconstructLightcone, or the mean of one read with
    *  otswap::io::readDisplacementMean (set Config::nRealizationsMean to
-   *  the number averaged, so that bitvf's files record it).
+   *  the number averaged, so that bitvf's files record it). A result of a
+   *  Cartesian overload, recognised by its mps profile in distance, is
+   *  refused: use findVoidsLightconeFromCartesian.
    *
    *  @param randomsSky the randoms of the reconstruction, as in
    *  findVoidsLightcone.
@@ -1394,7 +1441,8 @@ namespace bitvf {
    *  @param grid a grid to reuse, or null, as in findVoidsLightcone. Its
    *  mps profile wins over the reconstruction's, which is then not read.
    *
-   *  @exception Error if the reconstruction is not a lightcone result; if
+   *  @exception Error if the reconstruction is not a lightcone result, or
+   *  holds an mps profile in distance; if
    *  it lacks tracersSky, distances or, without a grid, its mps profile; if
    *  it is malformed: nObjects or nRealizations 0, an array of a size that
    *  does not match them, valid holding a value other than 0 and 1, ids
@@ -1411,6 +1459,40 @@ namespace bitvf {
                              const otswap::Mask& mask,
                              const Config& config,
                              const DivergenceGrid* grid = nullptr);
+
+  /**
+   *  @brief Find voids and overdense basins in a lightcone, from a
+   *  reconstruction of Cartesian positions.
+   *
+   *  As findVoidsLightconeFromCartesian, with the Cartesian tracers,
+   *  displacement, valid, ids, the distance table when the result holds
+   *  one and, without a grid, the mps profile taken from the
+   *  reconstruction. A tracer is read only if neither
+   *  otswap::Result::outsideMask nor outsideDistanceCut flags it and the
+   *  mask given allows it. The randoms are cut by the reconstruction's
+   *  distance cut (otswap::SelectionCounts::distanceCut). Reports as
+   *  Config::verbosity describes.
+   *
+   *  @param reconstruction a lightcone result of a Cartesian overload of
+   *  otswap::reconstructLightcone, with or without a distance table, or the
+   *  mean of one read with otswap::io::readDisplacementMean. A result with
+   *  an mps profile in redshift, from a sky overload, is refused: use
+   *  findVoidsLightcone. A result with no profile is taken as Cartesian.
+   *  @param randoms the Cartesian randoms of the reconstruction, 3 per
+   *  random, as in findVoidsLightconeFromCartesian
+   *  @param mask, config, grid as the sky overload from a reconstruction
+   *  @exception Error as the sky overload from a reconstruction, with
+   *  tracers in place of tracersSky and no distance table required, and
+   *  as findVoidsLightconeFromCartesian; if the reconstruction holds an
+   *  mps profile in redshift
+   *  @return as findVoidsLightconeFromCartesian; Result::distances shares
+   *  the reconstruction's table, null without one
+   */
+  Result findVoidsLightconeFromCartesian (const otswap::Result& reconstruction,
+                                          const std::vector<double>& randoms,
+                                          const otswap::Mask& mask,
+                                          const Config& config,
+                                          const DivergenceGrid* grid = nullptr);
 
   /**
    *  @brief The grid findVoidsLightcone builds from this reconstruction and
@@ -1440,6 +1522,23 @@ namespace bitvf {
                                 std::optional<double> divergenceCellSize = std::nullopt);
 
   /**
+   *  @brief The grid findVoidsLightconeFromCartesian builds from this
+   *  reconstruction of Cartesian positions and these randoms, bit for bit,
+   *  as lightconeGrid from a reconstruction.
+   *
+   *  @param reconstruction, randoms, mask as
+   *  findVoidsLightconeFromCartesian from a reconstruction
+   *  @param divergenceCellSize as lightconeGrid from a reconstruction
+   *  @return the grid, with geometry lightcone
+   *  @exception Error on every case of the entry of
+   *  findVoidsLightconeFromCartesian from a reconstruction, the checks of
+   *  the displacements included, and of the grid's construction
+   */
+  DivergenceGrid lightconeGridFromCartesian (const otswap::Result& reconstruction,
+                                             const std::vector<double>& randoms, const otswap::Mask& mask,
+                                             std::optional<double> divergenceCellSize = std::nullopt);
+
+  /**
    *  @brief The grid the sky-position overload of findVoidsLightcone
    *  builds, bit for bit: the same selection of the tracers and randoms,
    *  as the overload above, without displacements.
@@ -1458,6 +1557,25 @@ namespace bitvf {
                                 const otswap::Mask& mask, const otswap::DistanceTable& distances,
                                 const otswap::MpsProfile& mps, double divergenceCellSize,
                                 const otswap::RedshiftCut& redshiftCut = {});
+
+  /**
+   *  @brief The grid findVoidsLightconeFromCartesian builds, bit for bit:
+   *  the same selection of the tracers and randoms, without
+   *  displacements.
+   *
+   *  @param tracers, randoms, mask, mps, distances, distanceCut as
+   *  findVoidsLightconeFromCartesian
+   *  @param divergenceCellSize as lightconeGrid from sky positions
+   *  @return the grid, with geometry lightcone
+   *  @exception Error on every case of the entry of
+   *  findVoidsLightconeFromCartesian that does not concern displacements,
+   *  ids or the configuration, and of the grid's construction
+   */
+  DivergenceGrid lightconeGridFromCartesian (const std::vector<double>& tracers, const std::vector<double>& randoms,
+                                             const otswap::Mask& mask, const otswap::MpsProfile& mps,
+                                             double divergenceCellSize,
+                                             const otswap::DistanceTable* distances = nullptr,
+                                             const otswap::DistanceCut& distanceCut = {});
 
   // ==========================================================================
   // Grid and watershed

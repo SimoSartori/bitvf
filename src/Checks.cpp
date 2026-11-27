@@ -571,7 +571,7 @@ void bitvf::internal::check_box_grid (const DivergenceGrid& grid, const double m
     !std::isnan(grid.distanceMin) || !std::isnan(grid.distanceMax) ||
     !std::isnan(grid.raMin) || !std::isnan(grid.raMax) ||
     !std::isnan(grid.decMin) || !std::isnan(grid.decMax) ||
-    !grid.mpsProfile.redshift.empty() || !grid.mpsProfile.mps.empty() ||
+    !grid.mpsProfile.redshift.empty() || !grid.mpsProfile.distance.empty() || !grid.mpsProfile.mps.empty() ||
     !grid.mpsProfile.count.empty();
   if (lightconeSet)
     throw Error(bad + "is a box grid with a field of a lightcone grid set");
@@ -728,7 +728,9 @@ std::vector<double> bitvf::internal::lightcone_sigma (const Smoothing& smoothing
     const double twoSigmaSq = 2 * sigma * sigma;
     if (twoSigmaSq == 0. || !std::isfinite(twoSigmaSq) || !std::isfinite(16 * sigma * sigma))
       throw Error("the smoothing sigma is " + exact(smoothing.sigma) + " mps, which is " + exact(sigma) +
-                  " in coordinate units at redshift " + exact(grid.shellRedshift[i]) + " of shell " +
+                  (std::isnan(grid.shellRedshift[i]) ? " in coordinate units at distance " + exact(grid.shellCentre[i])
+                                                      : " in coordinate units at redshift " + exact(grid.shellRedshift[i])) +
+                  " of shell " +
                   std::to_string(i) + " (from 0), too " + (twoSigmaSq == 0. ? "small" : "large") +
                   " to build the kernel; use 0 to disable the smoothing");
     sigmaShell[i] = sigma;

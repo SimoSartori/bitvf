@@ -60,10 +60,11 @@ namespace {
 
 
 void bitvf::internal::lightcone_centres (const LightconeGrid& grid, const LightconeAdjacency& adjacency,
-                                         const LightconeBasins& basins, const otswap::DistanceTable& distances,
+                                         const LightconeBasins& basins, const otswap::DistanceTable* distances,
                                          BasinCatalog& voids, BasinCatalog& overdense)
 {
   const DivergenceGrid& cells = grid.cells;
+  const bool byDistance = !cells.mpsProfile.distance.empty();
   const double* D = (cells.divergenceSmoothed.empty() ? cells.divergence : cells.divergenceSmoothed).data();
   const double* X = cells.centre.data();
   const std::int64_t* first = adjacency.radiusFirst.data();
@@ -82,6 +83,7 @@ void bitvf::internal::lightcone_centres (const LightconeGrid& grid, const Lightc
     const double sign = kind == 0 ? -1. : 1.;
     cat.centre.assign(3 * (std::size_t)B, 0.);
     cat.centreSky.assign(3 * (std::size_t)B, 0.);
+    cat.centreDistance.assign((std::size_t)B, 0.);
 
     std::int64_t notPlaced = B, noRedshift = B;
     std::exception_ptr redshiftFailure;
@@ -143,15 +145,19 @@ void bitvf::internal::lightcone_centres (const LightconeGrid& grid, const Lightc
 
       double distance = 0., ra = 0., dec = 0.;
       otswap::pointToSky(x[0], x[1], x[2], distance, ra, dec);
-      double z = 0.;
-      try {
-        z = distances.redshiftAt(distance);
-      }
-      catch (...) {
+      double z = std::numeric_limits<double>::quiet_NaN();
+      if (distances != nullptr) {
+        try {
+          z = distances->redshiftAt(distance);
+        }
+        catch (...) {
+          if (!byDistance) {
 #pragma omp critical(bitvf_lightcone_centres)
-        if (b < noRedshift) {
-          noRedshift = b;
-          redshiftFailure = std::current_exception();
+            if (b < noRedshift) {
+              noRedshift = b;
+              redshiftFailure = std::current_exception();
+            }
+          }
         }
       }
 
@@ -163,6 +169,7 @@ void bitvf::internal::lightcone_centres (const LightconeGrid& grid, const Lightc
       sky[0] = ra;
       sky[1] = dec;
       sky[2] = z;
+      cat.centreDistance[(std::size_t)b] = distance;
     }
 
     if (notPlaced != B)

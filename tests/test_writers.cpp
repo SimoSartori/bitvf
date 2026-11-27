@@ -610,25 +610,29 @@ int main ()
     round_trip(big, "big", "K values");
   }
 
-  group("a lightcone result: sky columns, inMask always, inCut only with a bounded cut, no inBox, no MPS, "
-        "ZCUTMIN, ZCUTMAX, NRANDUSE and MASKNSID in order");
+  group("a lightcone result: sky columns and centreDC, inMask always, inCut only with a bounded cut, no inBox, "
+        "no MPS, ZCUTMIN, ZCUTMAX, DCUTMIN, DCUTMAX, NRANDUSE and MASKNSID in order");
   {
     constexpr double kInf = std::numeric_limits<double>::infinity();
-    const double cuts[4][2] = {{-kInf, kInf}, {0.2, kInf}, {-kInf, 0.9}, {0.2, 0.9}};
-    for (int variant = 0; variant < 4; ++variant) {
+    const double cuts[5][2] = {{-kInf, kInf}, {0.2, kInf}, {-kInf, 0.9}, {0.2, 0.9}, {-kInf, kInf}};
+    for (int variant = 0; variant < 5; ++variant) {
       Result lc = r;
       lc.geometry = otswap::Geometry::Lightcone;
       lc.limits.reset();
       lc.mps = std::numeric_limits<double>::quiet_NaN();
       lc.divergence.reset();
       lc.redshiftCut = {cuts[variant][0], cuts[variant][1]};
+      if (variant == 4) lc.distanceCut = {10., 500.};
       lc.maskNside = 16;
       lc.counts.randoms = 1234;
       if (variant == 3) lc.randomSeed = 77u;
       lc.outsideCut.assign(kN + kOut, 0);
       lc.outsideCut[2] = 1;
       for (BasinCatalog* c : {&lc.voids, &lc.overdense})
-        for (std::size_t i = 0; i < 3 * c->nBasins; ++i) c->centreSky.push_back(0.1 * (double)i + 0.25);
+        for (std::size_t i = 0; i < 3 * c->nBasins; ++i) {
+          c->centreSky.push_back(0.1 * (double)i + 0.25);
+          if (i % 3 == 0) c->centreDistance.push_back(100. + (double)i);
+        }
       lc.assignment->inBox.clear();
       lc.assignment->inMask.assign(kN + kOut, 1);
       lc.assignment->inMask[1] = 0;
@@ -648,6 +652,10 @@ int main ()
         if (lc.randomSeed) k.push_back(text("RANDSEED", std::to_string(*lc.randomSeed)));
         if (std::isfinite(cuts[variant][0])) k.push_back(number("ZCUTMIN", cuts[variant][0]));
         if (std::isfinite(cuts[variant][1])) k.push_back(number("ZCUTMAX", cuts[variant][1]));
+        if (variant == 4) {
+          k.push_back(number("DCUTMIN", 10.));
+          k.push_back(number("DCUTMAX", 500.));
+        }
         k.push_back(text("NRANDUSE", "1234"));
         k.push_back(text("MASKNSID", "16"));
         return k;
@@ -663,7 +671,8 @@ int main ()
           columns.insert(columns.begin() + 1, {
             real("centreRA", [&c] (std::size_t b) { return c.centreSky[3*b] * (180. / 3.14159265358979323846); }),
             real("centreDec", [&c] (std::size_t b) { return c.centreSky[3*b+1] * (180. / 3.14159265358979323846); }),
-            real("centreRed", [&c] (std::size_t b) { return c.centreSky[3*b+2]; })});
+            real("centreRed", [&c] (std::size_t b) { return c.centreSky[3*b+2]; }),
+            real("centreDC", [&c] (std::size_t b) { return c.centreDistance[b]; })});
           const std::string file = temporary(std::string("lc_catalogue") + format);
           if (which == 0) io::writeVoids(file, lc); else io::writeOverdense(file, lc);
           const std::string product = which == 0 ? "voids" : "overdense_basins";
@@ -692,7 +701,10 @@ int main ()
     lc.geometry = otswap::Geometry::Lightcone;
     lc.assignment->inBox.clear();
     lc.assignment->inMask.assign(kN + kOut, 1);
-    for (BasinCatalog* c : {&lc.voids, &lc.overdense}) c->centreSky.assign(3 * c->nBasins, 0.5);
+    for (BasinCatalog* c : {&lc.voids, &lc.overdense}) {
+      c->centreSky.assign(3 * c->nBasins, 0.5);
+      c->centreDistance.assign(c->nBasins, 100.);
+    }
     lc.limits.reset();
     lc.maskNside = 16;
     auto bad = [&lc] (auto&& change, auto write, const std::string& message, const std::string& what) {
@@ -702,6 +714,8 @@ int main ()
     };
     bad([] (Result& b) { b.voids.centreSky.pop_back(); }, write_voids,
         "writeVoids: cannot write voids.centreSky: it holds", "a lightcone centreSky of the wrong size");
+    bad([] (Result& b) { b.overdense.centreDistance.pop_back(); }, write_overdense,
+        "writeOverdense: cannot write overdense.centreDistance: it holds", "a lightcone centreDistance of the wrong size");
     bad([] (Result& b) { b.assignment->inMask.clear(); }, write_galaxies,
         "writeGalaxies: cannot write assignment.inMask: it holds 0 entries where 204 are expected", "inMask missing");
     bad([] (Result& b) { b.assignment->inBox.assign(kN + kOut, 1); }, write_galaxies,

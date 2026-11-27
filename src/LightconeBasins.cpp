@@ -134,6 +134,7 @@ void bitvf::internal::lightcone_basins (const LightconeGrid& grid, const Lightco
     cat.nBasins = B;
     cat.centre.clear();
     cat.centreSky.clear();
+    cat.centreDistance.clear();
     cat.deltaAv.clear();
     cat.delta2Mps.clear();
     cat.radius.resize(B);

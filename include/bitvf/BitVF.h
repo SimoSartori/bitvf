@@ -172,14 +172,16 @@ namespace bitvf {
     otswap::Config ot;
 
     /// The redshift bins of the mps(z) profile of each reconstruction
-    /// (otswap::reconstructLightcone); at least 1. 30 is a reasonable
+    /// (otswap::reconstructLightcone), the distance bins of the mps(d)
+    /// profile in runLightconeFromCartesian; at least 1. 30 is a reasonable
     /// starting value.
     unsigned nBins = 0;
 
     /// The closed range of observed redshift of the run, given to both
     /// reconstructions and to every search: the tracers outside keep their
     /// row and are skipped, the randoms outside are removed. The default
-    /// cuts nothing.
+    /// cuts nothing, and runLightconeFromCartesian, which takes a distance
+    /// cut instead, requires it.
     otswap::RedshiftCut cut;
 
     /// The correction of redshift-space distortions. Empty: one
@@ -569,6 +571,89 @@ namespace bitvf {
                             const LightconeConfig& config,
                             const std::vector<double>& randomsSkySecondPass = {},
                             const std::vector<std::int64_t>& ids = {});
+
+  /**
+   *  @brief Reconstruct a lightcone from Cartesian positions, the observer
+   *  at the origin, and find its voids: runLightcone with Cartesian
+   *  coordinates, a distance cut in place of the redshift cut, and a
+   *  distance table that is optional without a correction.
+   *
+   *  Every tracer and random is located by the distance, right ascension
+   *  and declination of otswap::pointToSky. The steps are those of
+   *  runLightcone, with:
+   *  - the reconstructions by the Cartesian otswap::reconstructLightcone
+   *    with @p mask, config.nBins distance bins of the mps(d) profile,
+   *    @p distances and @p distanceCut;
+   *  - the searches, and the grid of a run with correction, by
+   *    findVoidsLightconeFromCartesian and lightconeGridFromCartesian on
+   *    those reconstructions; the first reconstruction's mps(d) profile
+   *    serves the smoothing and the densities of every search;
+   *  - the correction, which needs @p distances: otswap::realSpaceLightcone
+   *    on the first reconstruction, each tracer's redshift taken from its
+   *    distance with the table. A tracer is selected for the second pass,
+   *    with the flags and counts of runLightcone, by the distance of its
+   *    corrected Cartesian position (otswap::RealSpaceCatalog::cartesian):
+   *    outside the cut when that distance lies outside @p distanceCut,
+   *    outside the grid when no cell holds it; the second reconstruction
+   *    takes those positions bit for bit;
+   *  - Resample: the draws of runLightcone, each random keeping its
+   *    direction and taking the corrected distance of the tracer drawn, its
+   *    position multiplied by that distance over its own. Detailed reports
+   *    "resampled the distances of <K> randoms from <k> tracers with seed
+   *    <s>";
+   *  - External: @p randomsSecondPass, Cartesian, selected by the mask and
+   *    the distance cut, then by the grid, as runLightcone selects its
+   *    second-pass randoms.
+   *  The report lines are those of runLightcone, naming the distance cut
+   *  in place of the redshift cut, the call line runLightconeFromCartesian.
+   *  Result::counts gives tracersOutsideDistanceCut where runLightcone
+   *  gives tracersOutsideRedshiftCut.
+   *
+   *  @param tracers Cartesian positions of the tracers, [tracer][xyz], in
+   *  coordinate units, none at the origin.
+   *  @param randoms Cartesian positions of the randoms, as tracers;
+   *  required. They describe the survey: every systematic belongs in them.
+   *  @param mask the observed pixels of the survey, given to both
+   *  reconstructions and to every search.
+   *  @param config the parameters; config.cut must cut nothing: the cut of
+   *  this run is @p distanceCut.
+   *  @param randomsSecondPass the randoms of the second reconstruction
+   *  with SecondPassRandoms::External, as randoms; empty otherwise.
+   *  @param distances the redshift-distance table in the unit of the
+   *  coordinates, or null. Required with config.rsd, carrying the growth
+   *  rate and covering the distances of the tracers kept and their
+   *  corrected distances. Without a correction it only fills the redshifts
+   *  of the results, NaN without it.
+   *  @param distanceCut the closed range of distance from the origin of the
+   *  run, in coordinate units, given to both reconstructions and to every
+   *  search; the default cuts nothing.
+   *  @param ids the tracers' identity, or empty; one per tracer, no value
+   *  twice.
+   *
+   *  @return as runLightcone.
+   *
+   *  @exception Error
+   *  - before the first reconstruction: if either array is empty, does not
+   *    hold 3 entries per point, holds a non-finite value or a point at the
+   *    origin; if the distance cut has a NaN bound or min > max; on ids as
+   *    runLightcone; if no random is left on observed pixels inside the
+   *    cut; if config.cut cuts anything; on config.nBins,
+   *    config.ot.nRealizations and config.voids as runLightcone; with a
+   *    correction, if @p distances is null; on randomsSecondPass and
+   *    LightconeRsd::sigma as runLightcone; with External, if
+   *    randomsSecondPass is malformed as randoms or keeps no row; with a
+   *    correction, if a tracer kept lies at a distance outside the table,
+   *    or the factor of the correction cannot be computed, from otswap;
+   *  - during the run: as runLightcone.
+   */
+  BitVFResult runLightconeFromCartesian (const std::vector<double>& tracers,
+                                         const std::vector<double>& randoms,
+                                         const otswap::Mask& mask,
+                                         const LightconeConfig& config,
+                                         const std::vector<double>& randomsSecondPass = {},
+                                         const otswap::DistanceTable* distances = nullptr,
+                                         const otswap::DistanceCut& distanceCut = {},
+                                         const std::vector<std::int64_t>& ids = {});
 
 }
 

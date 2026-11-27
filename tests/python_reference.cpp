@@ -42,15 +42,18 @@
  *                         [run_mps=X] [keep_reconstructions=1] [axis=A redshift=X bias=X
  *                         rsd_sigma=X zspace=0|1 omega_m=X h=X z_max=X] CONFIG out=P
  *
- *    python_reference lightcone form=arrays|cartesian|reconstruction complete=FITS randoms=F
+ *    python_reference lightcone form=arrays|cartesian|reconstruction|cartesian_reconstruction complete=FITS
+ *                         randoms=F [tracers=F] mask=FITS omega_m=X h=X angles=deg|rad [cut_min=X] [cut_max=X]
+ *                         [table=0|1] [ids=F] CONFIG out=P
+ *    python_reference lightcone_grid_cartesian form=arrays|reconstruction complete=FITS randoms=F
  *                         [tracers=F] mask=FITS omega_m=X h=X angles=deg|rad [cut_min=X] [cut_max=X]
- *                         [ids=F] CONFIG out=P
+ *                         [table=0|1] [cell=X] out=P
  *    python_reference lightcone_grid form=arrays|reconstruction complete=FITS randoms=F
  *                         [tracers=F] mask=FITS omega_m=X h=X angles=deg|rad [cut_min=X] [cut_max=X]
  *                         [cell=X] out=P
- *    python_reference run_lightcone tracers=F randoms=F [randoms2=F] [ids=F] mask=FITS omega_m=X h=X
- *                         angles=deg|rad n_realizations=R seed=N n_bins=N [cut_min=X] [cut_max=X]
- *                         [bias=FILE rsd_sigma=X second=none|resample|external zspace=0|1]
+ *    python_reference run_lightcone [form=cartesian] tracers=F randoms=F [randoms2=F] [ids=F] mask=FITS
+ *                         omega_m=X h=X angles=deg|rad n_realizations=R seed=N n_bins=N [cut_min=X] [cut_max=X]
+ *                         [table=0|1] [bias=FILE rsd_sigma=X second=none|resample|external zspace=0|1]
  *                         [keep_reconstructions=1] CONFIG out=P
  *
  *  CONFIG is sigma=X unit=mps|coordinate [cell=X] keep=0|1 nrecmean=N
@@ -62,7 +65,11 @@
  *  DIR. A run with axis corrects redshift-space distortions with the
  *  table DistanceTable(omega_m, h, -1, 0, 0, z_max, 20000). A lightcone
  *  mode reads sky positions in angles and converts degrees to radians as the
- *  bindings do, and writes its angle fields in the same unit; form=cartesian takes Cartesian tracers and randoms. The array
+ *  bindings do, and writes its angle fields in the same unit; form=cartesian takes Cartesian tracers and randoms,
+ *  cut_min and cut_max then bounding a distance cut, and the table only without table=0;
+ *  form=cartesian_reconstruction searches a Cartesian reconstruction with Cartesian randoms; run_lightcone
+ *  form=cartesian runs runLightconeFromCartesian on Cartesian arrays, cut_min and cut_max bounding its
+ *  distance cut. The array
  *  forms read the displacement, validity and mps(z) profile of the
  *  reconstruction in complete, and reconstruction searches it as it is.
  *  The tables are DistanceTable(omega_m, h); bias is an ASCII table.
@@ -82,6 +89,7 @@
  *  P.scalars and P.grid.<field>.
  */
 
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <fstream>
@@ -209,6 +217,11 @@ namespace {
     return c;
   }
 
+  bool with_table ()
+  {
+    return !has("table") || arg("table") != "0";
+  }
+
   bitvf::Config config (std::ostream* log, const bool assignment = true)
   {
     bitvf::Config c;
@@ -229,6 +242,7 @@ namespace {
     scalar(prefix + ".n_basins", (std::uint64_t)c.nBasins);
     dump(prefix + ".centre", c.centre);
     dump_sky(prefix + ".centre_sky", c.centreSky);
+    dump(prefix + ".centre_distance", c.centreDistance);
     dump(prefix + ".radius", c.radius);
     dump(prefix + ".radius_ext", c.radiusExt);
     dump(prefix + ".delta_av", c.deltaAv);
@@ -278,6 +292,7 @@ namespace {
     dump_sky(prefix + ".centre_sky", g.centreSky);
     dump(prefix + ".masked", g.masked);
     dump(prefix + ".mps_profile.redshift", g.mpsProfile.redshift);
+    dump(prefix + ".mps_profile.distance", g.mpsProfile.distance);
     dump(prefix + ".mps_profile.mps", g.mpsProfile.mps);
     dump(prefix + ".mps_profile.count", g.mpsProfile.count);
   }
@@ -304,13 +319,18 @@ namespace {
     scalar(p + "counts.randoms", (std::uint64_t)c.randoms);
     scalar(p + "counts.randoms_outside_mask", (std::uint64_t)c.randomsOutsideMask);
     scalar(p + "counts.randoms_outside_redshift_cut", (std::uint64_t)c.randomsOutsideRedshiftCut);
+    scalar(p + "counts.tracers_outside_distance_cut", (std::uint64_t)c.tracersOutsideDistanceCut);
+    scalar(p + "counts.randoms_outside_distance_cut", (std::uint64_t)c.randomsOutsideDistanceCut);
     scalar(p + "counts.tracers_in_masked_cells", (std::uint64_t)c.tracersInMaskedCells);
     scalar(p + "counts.randoms_outside_grid", (std::uint64_t)c.randomsOutsideGrid);
     scalar(p + "counts.displacements_rejected", (std::uint64_t)c.displacementsRejected);
     scalar(p + "mask_nside", (std::uint64_t)r.maskNside);
     scalar(p + "redshift_cut_min", r.redshiftCut.min);
     scalar(p + "redshift_cut_max", r.redshiftCut.max);
+    scalar(p + "distance_cut_min", r.distanceCut.min);
+    scalar(p + "distance_cut_max", r.distanceCut.max);
     dump(p + "mps_profile.redshift", r.mpsProfile.redshift);
+    dump(p + "mps_profile.distance", r.mpsProfile.distance);
     dump(p + "mps_profile.mps", r.mpsProfile.mps);
     dump(p + "mps_profile.count", r.mpsProfile.count);
     dump_catalog(p + "voids", r.voids);
@@ -457,10 +477,14 @@ namespace {
       else if (form == "arrays")
         r = bitvf::findVoidsLightcone(sky("tracers"), rec.displacement, rec.valid, sky("randoms"), mask, table,
                                       rec.mpsProfile, c, cut(), ids);
-      else
+      else if (form == "cartesian_reconstruction")
+        r = bitvf::findVoidsLightconeFromCartesian(rec, load<double>("randoms"), mask, c);
+      else {
+        const otswap::RedshiftCut z = cut();
         r = bitvf::findVoidsLightconeFromCartesian(load<double>("tracers"), rec.displacement, rec.valid,
-                                                   load<double>("randoms"), mask, table, rec.mpsProfile, c, cut(),
-                                                   ids);
+                                                   load<double>("randoms"), mask, rec.mpsProfile, c,
+                                                   with_table() ? &table : nullptr, {z.min, z.max}, ids);
+      }
       dump_result("", r);
     }
     else if (mode == "lightcone_grid") {
@@ -473,6 +497,21 @@ namespace {
         dump_grid("grid", bitvf::lightconeGrid(sky("tracers"), sky("randoms"), mask,
                                                otswap::DistanceTable(number("omega_m"), number("h")),
                                                rec.mpsProfile, number("cell"), cut()));
+    }
+    else if (mode == "lightcone_grid_cartesian") {
+      const otswap::Mask mask(arg("mask"));
+      const otswap::Result rec = otswap::io::readDisplacementComplete(arg("complete"));
+      const otswap::DistanceTable table(number("omega_m"), number("h"));
+      if (arg("form") == "reconstruction")
+        dump_grid("grid", bitvf::lightconeGridFromCartesian(rec, load<double>("randoms"), mask,
+                                                            has("cell") ? std::optional<double>(number("cell"))
+                                                                        : std::nullopt));
+      else {
+        const otswap::RedshiftCut z = cut();
+        dump_grid("grid", bitvf::lightconeGridFromCartesian(load<double>("tracers"), load<double>("randoms"), mask,
+                                                            rec.mpsProfile, number("cell"),
+                                                            with_table() ? &table : nullptr, {z.min, z.max}));
+      }
     }
     else if (mode == "run_lightcone") {
       bitvf::LightconeConfig c;
@@ -499,9 +538,18 @@ namespace {
       }
       const otswap::Mask mask(arg("mask"));
       const std::vector<std::int64_t> ids = has("ids") ? load<std::int64_t>("ids") : std::vector<std::int64_t>();
-      const bitvf::BitVFResult r =
-        bitvf::runLightcone(sky("tracers"), sky("randoms"), mask, otswap::DistanceTable(number("omega_m"), number("h")),
-                            c, has("randoms2") ? sky("randoms2") : std::vector<double>(), ids);
+      const otswap::DistanceTable table(number("omega_m"), number("h"));
+      bitvf::BitVFResult r;
+      if (has("form") && arg("form") == "cartesian") {
+        const otswap::RedshiftCut z = c.cut;
+        c.cut = {};
+        r = bitvf::runLightconeFromCartesian(load<double>("tracers"), load<double>("randoms"), mask, c,
+                                             has("randoms2") ? load<double>("randoms2") : std::vector<double>(),
+                                             with_table() ? &table : nullptr, {z.min, z.max}, ids);
+      }
+      else
+        r = bitvf::runLightcone(sky("tracers"), sky("randoms"), mask, table, c,
+                                has("randoms2") ? sky("randoms2") : std::vector<double>(), ids);
       dump_result("voids", r.voids);
       if (r.zspaceVoids) dump_result("zspace", *r.zspaceVoids);
       if (r.reconstruction) dump("reconstruction.displacement", r.reconstruction->displacement);

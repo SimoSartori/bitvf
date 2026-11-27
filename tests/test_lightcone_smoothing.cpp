@@ -132,7 +132,7 @@ namespace {
       sky.push_back(otswap::maths::asin(uniform(otswap::maths::sin(decLo), otswap::maths::sin(decHi))));
       sky.push_back(uniform(zLo, zHi));
     }
-    const internal::LightconeExtent e = internal::lightcone_extent(sky, {}, {}, {}, table());
+    const internal::LightconeExtent e = internal::lightcone_extent(sky, {}, {}, {}, &table());
     DivergenceGrid record;
     record.geometry = otswap::Geometry::Lightcone;
     record.distanceMin = e.distanceMin;
@@ -145,7 +145,7 @@ namespace {
     record.mpsProfile.redshift = {0., 0.5};
     record.mpsProfile.mps = {5., 6.};
     const otswap::Mask mask(std::vector<double>(12, 1.), otswap::PixelOrdering::Ring);
-    return internal::lightcone_grid(record, table(), mask);
+    return internal::lightcone_grid(record, &table(), mask);
   }
 
   /// Random divergence and weights, some weights 0, every 23rd cell masked.

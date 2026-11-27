@@ -104,7 +104,7 @@ bitvf::internal::LightconeExtent bitvf::internal::lightcone_extent (const std::v
                                                                     const std::vector<std::uint8_t>& inMask,
                                                                     const std::vector<std::uint8_t>& inCut,
                                                                     const std::vector<double>& randomsSky,
-                                                                    const otswap::DistanceTable& distances)
+                                                                    const otswap::DistanceTable* distances)
 {
   const std::int64_t nTracers = (std::int64_t)(tracersSky.size() / 3);
   const std::int64_t nRandoms = (std::int64_t)(randomsSky.size() / 3);
@@ -172,12 +172,19 @@ bitvf::internal::LightconeExtent bitvf::internal::lightcone_extent (const std::v
     previous = b;
   }
 
-  extent.redshiftMin = zMin;
-  extent.redshiftMax = zMax;
   extent.decMin = decMin;
   extent.decMax = decMax;
-  extent.distanceMin = call_otswap([&] { return distances.distanceAt(zMin); });
-  extent.distanceMax = call_otswap([&] { return distances.distanceAt(zMax); });
+  if (distances == nullptr) {
+    extent.redshiftMin = std::numeric_limits<double>::quiet_NaN();
+    extent.redshiftMax = std::numeric_limits<double>::quiet_NaN();
+    extent.distanceMin = zMin;
+    extent.distanceMax = zMax;
+    return extent;
+  }
+  extent.redshiftMin = zMin;
+  extent.redshiftMax = zMax;
+  extent.distanceMin = call_otswap([&] { return distances->distanceAt(zMin); });
+  extent.distanceMax = call_otswap([&] { return distances->distanceAt(zMax); });
   return extent;
 }
 
@@ -185,8 +192,20 @@ bitvf::internal::LightconeExtent bitvf::internal::lightcone_extent (const std::v
 // ============================================================================
 
 
+double bitvf::internal::mps_at_distance (const otswap::MpsProfile& profile, const otswap::DistanceTable* distances,
+                                         const double distance)
+{
+  if (!profile.distance.empty()) return profile.at(distance);
+  if (distances == nullptr) throw Error("internal error: an mps profile in redshift without a distance table");
+  return profile.at(distances->redshiftAt(distance));
+}
+
+
+// ============================================================================
+
+
 bitvf::internal::LightconeGrid bitvf::internal::lightcone_grid (const DivergenceGrid& record,
-                                                                const otswap::DistanceTable& distances,
+                                                                const otswap::DistanceTable* distances,
                                                                 const otswap::Mask& mask, const bool reused)
 {
   return lightcone_grid(record, distances, &mask, reused ? "the grid to reuse" : "the grid");
@@ -197,35 +216,43 @@ bitvf::internal::LightconeGrid bitvf::internal::lightcone_grid (const Divergence
 
 
 bitvf::internal::LightconeGrid bitvf::internal::lightcone_grid (const DivergenceGrid& record,
-                                                                const otswap::DistanceTable& distances,
+                                                                const otswap::DistanceTable* distances,
                                                                 const otswap::Mask* mask, const std::string& name)
 {
   const std::string of = name == "the grid" ? "" : " of " + name;
   const otswap::MpsProfile& profile = record.mpsProfile;
+  const bool byDistance = !profile.distance.empty();
+  if (!byDistance && distances == nullptr)
+    throw Error("internal error: " + name + " has an mps profile in redshift without a distance table");
   const double s = record.cellSizeMps;
-  const double d0 = distances.distance().front(), d1 = distances.distance().back();
+  const double d0 = distances != nullptr ? distances->distance().front() : 0.;
+  const double d1 = distances != nullptr ? distances->distance().back() : 0.;
 
   auto redshift = [&] (const double d) {
-    if (!(d >= d0 && d <= d1))
+    if (distances == nullptr) return std::numeric_limits<double>::quiet_NaN();
+    if (!(d >= d0 && d <= d1)) {
+      if (byDistance) return std::numeric_limits<double>::quiet_NaN();
       throw Error(name + " reaches distance " + num(d) + ", outside the distance table [" + num(d0) + ", " +
                   num(d1) + "]; extend the table");
-    return call_otswap([&] { return distances.redshiftAt(d); });
+    }
+    return call_otswap([&] { return distances->redshiftAt(d); });
   };
+  auto coordinate = [&] (const double d) { return byDistance ? d : redshift(d); };
 
   double rangeLo = 0., rangeHi = 0.;
-  auto mps = [&] (const double z) {
+  auto mps = [&] (const double v) {
     try {
-      return profile.at(z);
+      return profile.at(v);
     }
     catch (const otswap::Error&) {
-      throw Error("the mps profile" + of + " is not positive at redshift " + num(z) + ", inside the grid's range [" +
-                  num(std::min(rangeLo, z)) + ", " + num(std::max(rangeHi, z)) + "]");
+      throw Error("the mps profile" + of + " is not positive at " + (byDistance ? "distance " : "redshift ") + num(v) +
+                  ", inside the grid's range [" + num(std::min(rangeLo, v)) + ", " + num(std::max(rangeHi, v)) + "]");
     }
   };
 
   LightconeGrid g;
-  const double zMin = redshift(record.distanceMin);
-  const double zMax = redshift(record.distanceMax);
+  const double zMin = coordinate(record.distanceMin);
+  const double zMax = coordinate(record.distanceMax);
   rangeLo = zMin;
   rangeHi = zMax;
   const double mpsIn = mps(zMin);
@@ -244,14 +271,15 @@ bitvf::internal::LightconeGrid bitvf::internal::lightcone_grid (const Divergence
     edge.push_back(sphere);
   }
   g.redshiftFirstEdge = redshift(edge.front());
-  rangeLo = std::min(rangeLo, g.redshiftFirstEdge);
+  const double vFirst = byDistance ? edge.front() : g.redshiftFirstEdge;
+  rangeLo = std::min(rangeLo, vFirst);
 
-  double width = s * mps(redshift(edge.back()));
+  double width = s * mps(coordinate(edge.back()));
   const double outer = record.distanceMax + marginOut;
   while (edge.back() < outer) {
     if (g.shellCentre.size() == kMaxCellsAxis) throw Error(limit_message(name, "shells"));
     const double previous = edge.back();
-    const double zStep = redshift(previous + width / 2.);
+    const double zStep = coordinate(previous + width / 2.);
     rangeHi = std::max(rangeHi, zStep);
     const double next = previous + s * mps(zStep);
     redshift(next);
@@ -262,16 +290,18 @@ bitvf::internal::LightconeGrid bitvf::internal::lightcone_grid (const Divergence
     g.shellRedshift.push_back(redshift(centre));
   }
   g.redshiftLastEdge = redshift(edge.back());
+  const double vLast = byDistance ? edge.back() : g.redshiftLastEdge;
 
-  rangeLo = g.redshiftFirstEdge;
-  rangeHi = g.redshiftLastEdge;
-  g.mpsMin = std::min(mps(g.redshiftFirstEdge), mps(g.redshiftLastEdge));
-  for (std::size_t i = 0; i < profile.redshift.size(); ++i)
-    if (profile.redshift[i] > g.redshiftFirstEdge && profile.redshift[i] < g.redshiftLastEdge)
-      g.mpsMin = std::min(g.mpsMin, mps(profile.redshift[i]));
+  rangeLo = vFirst;
+  rangeHi = vLast;
+  g.mpsMin = std::min(mps(vFirst), mps(vLast));
+  const std::vector<double>& nodes = byDistance ? profile.distance : profile.redshift;
+  for (std::size_t i = 0; i < nodes.size(); ++i)
+    if (nodes[i] > vFirst && nodes[i] < vLast) g.mpsMin = std::min(g.mpsMin, mps(nodes[i]));
 
   const std::size_t nShells = g.shellCentre.size();
-  for (std::size_t i = 0; i < nShells; ++i) g.shellMps.push_back(mps(g.shellRedshift[i]));
+  for (std::size_t i = 0; i < nShells; ++i)
+    g.shellMps.push_back(mps(byDistance ? g.shellCentre[i] : g.shellRedshift[i]));
 
   std::vector<double> ringCentre, ringRaStart, ringRaStep;
   std::vector<std::int64_t> ringSectors;

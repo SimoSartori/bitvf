@@ -57,7 +57,8 @@
  *  - MPS, the mean particle separation, in coordinate units (a box);
  *  - RANDSEED, Result::randomSeed, when set;
  *  - a lightcone: ZCUTMIN and ZCUTMAX, the bounds of Result::redshiftCut,
- *    each only when finite; NRANDUSE, the randoms used
+ *    then DCUTMIN and DCUTMAX, those of Result::distanceCut, each only
+ *    when finite; NRANDUSE, the randoms used
  *    (Counts::randoms); MASKNSID, Result::maskNside;
  *  - a box: BOXLIM = 1, then BOXXLO, BOXXHI, BOXYLO, BOXYHI, BOXZLO,
  *    BOXZHI, the box limits of the search in coordinate units, when
@@ -124,7 +125,9 @@ namespace bitvf::io {
    *  @brief Write the voids, one row per void (Result::voids).
    *
    *  Columns: index (K); in a lightcone centreRA and centreDec, in
-   *  degrees, and centreRed; centreX, centreY, centreZ, in coordinate
+   *  degrees, centreRed (NaN without a distance table) and centreDC, the
+   *  comoving distance of the centre from the observer in coordinate
+   *  units (BasinCatalog::centreDistance); centreX, centreY, centreZ, in coordinate
    *  units; radius, radiusExt, in coordinate units; deltaAv; delta2Mps; edgeFlag
    *  (J; 0 none, 1 extended basin only, 2 core); contamination; nTracers (K). A field result has no deltaAv,
    *  delta2Mps and nTracers, and has fieldCentre after contamination.
@@ -189,13 +192,18 @@ namespace bitvf::io {
    *  A lightcone file has, after the common keywords, the record of the
    *  grid: DISTMIN, DISTMAX, in coordinate units, and RAMIN, RAMAX, DECMIN,
    *  DECMAX, in degrees, with CELLSIZE (the angles read back equal to the
-   *  rounding of the conversion). The mps(z) profile follows in a second
-   *  table, HDU MPSPROF in FITS and the twin file \<stem\>.mps.\<ext\> in
-   *  ASCII (otswap::io::twinFile), with columns redshift, MPS and nTracers
-   *  (J), 17 digits, and keywords PRODUCT (divergence mps profile), BITVFV,
-   *  ZMIN, ZMAX and MPSREPR. It holds no GEOMETRY. The grid is written
-   *  only if it passes the checks of a grid to reuse and is rebuilt from
-   *  its record and Result::distances with the same number of cells, and
+   *  rounding of the conversion). The column cellRed is NaN where the
+   *  result has no redshift: everywhere without a distance table. The mps
+   *  profile follows in a second table, HDU MPSPROF in FITS and the twin
+   *  file \<stem\>.mps.\<ext\> in ASCII (otswap::io::twinFile), with
+   *  columns redshift (distance, in coordinate units, for a profile in
+   *  distance), MPS and nTracers (J), 17 digits, and keywords PRODUCT
+   *  (divergence mps profile), BITVFV, ZMIN and ZMAX (DISTMIN and DISTMAX,
+   *  the binned range in coordinate units, for a profile in distance) and
+   *  MPSREPR, as otswap names them. It holds no GEOMETRY. The grid is
+   *  written only if it passes the checks of a grid to reuse and is
+   *  rebuilt from its record and Result::distances (none needed for a
+   *  profile in distance) with the same number of cells, and
    *  if it agrees with the result, so that every file written reads back
    *  as a grid to reuse; this costs one grid build.
    *
@@ -205,8 +213,9 @@ namespace bitvf::io {
    *
    *  @exception Error
    *  - if the result holds no divergence grid (Config::keepDivergence);
-   *  - lightcone: if the result holds no distance table or no mps profile,
-   *    or its maskNside is outside [1, 536870912], the message starting
+   *  - lightcone: if the result holds no mps profile, a profile with both
+   *    redshift and distance nodes, a profile in redshift and no distance
+   *    table, or its maskNside is outside [1, 536870912], the message starting
    *    with "writeDivergence: the result is malformed: "; if the grid
    *    fails the checks of a grid to reuse (see findVoidsLightcone), the
    *    message starting with "writeDivergence: the divergence grid ..."; if
@@ -215,7 +224,7 @@ namespace bitvf::io {
    *    number of cells; if a column of the grid is not of nCells entries
    *    (centre and centreSky 3 * nCells; divergenceSmoothed,
    *    weightSmoothed and the limits of the cells nCells or none); if its
-   *    mps profile,
+   *    mps profile (its kind, nodes and values),
    *    cellSizeMps, nRealizations or nRealizationsMean differ from
    *    Result::mpsProfile, Config::divergenceCellSize, Result::nRealizations
    *    or Config::nRealizationsMean, bit for bit;
@@ -246,7 +255,7 @@ namespace bitvf::io {
    *  centre of the tracer's basin, in coordinate units, NaN for a tracer
    *  not in a basin; inMask (J), only when TracerAssignment::inMask is
    *  not empty (a lightcone); inCut (J), only in a lightcone with a
-   *  bounded Result::redshiftCut; inBox (J), only when Result::limits is
+   *  bounded Result::redshiftCut or Result::distanceCut; inBox (J), only when Result::limits is
    *  set; used (J), only when TracerAssignment::used is not empty (it is
    *  empty after findVoidsBoxFromDivergence); uncorrected (J), only when
    *  Result::uncorrected is not empty; outsideGrid (J), only when
@@ -306,7 +315,11 @@ namespace bitvf::io {
    *    BOXLIM, BOX*; the lightcone's DISTMIN, DISTMAX, RAMIN, RAMAX, DECMIN,
    *    DECMAX);
    *  - lightcone: if the profile part is missing, "the mps profile part is
-   *    missing", or its PRODUCT is not divergence mps profile;
+   *    missing", or its PRODUCT is not divergence mps profile; if its
+   *    header holds DISTMIN (a profile in distance, then read from the
+   *    column distance) with ZMIN or ZMAX, or DISTMAX without DISTMIN;
+   *  - lightcone: if cellRed is NaN on a row while the profile is in
+   *    redshift, naming the data row;
    *  - if a keyword of the grid record is missing, not a number, or not a
    *    whole number in range; if NREC or NRECMEAN is 0; if BOXLIM holds
    *    anything but 1, or BOXLIM and the six box keywords do not come

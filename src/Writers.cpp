@@ -162,6 +162,10 @@ namespace {
         k.push_back({"ZCUTMIN", number(result.redshiftCut.min), "lower bound of the redshift cut"});
       if (std::isfinite(result.redshiftCut.max))
         k.push_back({"ZCUTMAX", number(result.redshiftCut.max), "upper bound of the redshift cut"});
+      if (std::isfinite(result.distanceCut.min))
+        k.push_back({"DCUTMIN", number(result.distanceCut.min), "lower bound of the distance cut"});
+      if (std::isfinite(result.distanceCut.max))
+        k.push_back({"DCUTMAX", number(result.distanceCut.max), "upper bound of the distance cut"});
       k.push_back({"NRANDUSE", std::to_string(result.counts.randoms), "randoms used"});
       k.push_back({"MASKNSID", std::to_string(result.maskNside), "NSIDE of the mask"});
     }
@@ -223,8 +227,13 @@ namespace {
     const std::string malformed = "writeDivergence: the result is malformed: ";
     const DivergenceGrid& grid = *result.divergence;
     const otswap::MpsProfile& profile = result.mpsProfile;
-    if (!result.distances) throw Error(malformed + "it holds no distance table");
-    if (profile.redshift.empty() && profile.mps.empty()) throw Error(malformed + "it holds no mps profile");
+    const bool byDistance = !profile.distance.empty();
+    const std::vector<double>& nodes = byDistance ? profile.distance : profile.redshift;
+    if (nodes.empty() && profile.mps.empty()) throw Error(malformed + "it holds no mps profile");
+    if (byDistance && !profile.redshift.empty())
+      throw Error(malformed + "its mps profile holds both redshift and distance nodes");
+    if (!byDistance && !result.distances)
+      throw Error(malformed + "it holds an mps profile in redshift and no distance table");
 
     const std::size_t n = grid.nCells;
     check_size(grid.centre.size(), 3 * n, "divergence.centre", writer);
@@ -247,15 +256,15 @@ namespace {
       {&grid.cellDistanceMin, "divergence.cellDistanceMin"}, {&grid.cellDistanceMax, "divergence.cellDistanceMax"}};
     for (const auto& [column, field] : limits)
       if (!column->empty()) check_size(column->size(), n, field, writer);
-    check_size(profile.mps.size(), profile.redshift.size(), "mpsProfile.mps", writer);
-    check_size(profile.count.size(), profile.redshift.size(), "mpsProfile.count", writer);
+    check_size(profile.mps.size(), nodes.size(), "mpsProfile.mps", writer);
+    check_size(profile.count.size(), nodes.size(), "mpsProfile.count", writer);
     check_int64(grid.nDisplacements, "divergence.nDisplacements", "cell", writer);
     check_int64(grid.nTracers, "divergence.nTracers", "cell", writer);
 
     bitvf::internal::check_lightcone_record(grid, writer, "the divergence grid");
     bitvf::internal::LightconeGrid rebuilt;
     try {
-      rebuilt = bitvf::internal::lightcone_grid(grid, *result.distances, nullptr, "the divergence grid");
+      rebuilt = bitvf::internal::lightcone_grid(grid, result.distances.get(), nullptr, "the divergence grid");
     }
     catch (const Error& e) {
       std::throw_with_nested(Error(writer + ": " + e.what()));
@@ -267,17 +276,22 @@ namespace {
     const DivergenceGrid& cells = rebuilt.cells;
 
     const otswap::MpsProfile& gp = grid.mpsProfile;
-    if (gp.redshift.size() != profile.redshift.size())
-      throw Error(malformed + "the mps profile of its divergence grid holds " + std::to_string(gp.redshift.size()) +
-                  " entries, but the search's holds " + std::to_string(profile.redshift.size()) +
+    if (gp.distance.empty() == byDistance)
+      throw Error(malformed + "the mps profile of its divergence grid is in " + (byDistance ? "redshift" : "distance") +
+                  ", but the search's is in " + (byDistance ? "distance" : "redshift") + "; they must be equal");
+    const std::vector<double>& gridNodes = byDistance ? gp.distance : gp.redshift;
+    if (gridNodes.size() != nodes.size())
+      throw Error(malformed + "the mps profile of its divergence grid holds " + std::to_string(gridNodes.size()) +
+                  " entries, but the search's holds " + std::to_string(nodes.size()) +
                   "; they must be equal");
-    for (std::size_t i = 0; i < gp.redshift.size(); ++i)
-      for (const bool redshift : {true, false}) {
-        const double a = redshift ? gp.redshift[i] : gp.mps[i];
-        const double b = redshift ? profile.redshift[i] : profile.mps[i];
+    const std::string node = byDistance ? "distance " : "redshift ";
+    for (std::size_t i = 0; i < gridNodes.size(); ++i)
+      for (const bool centre : {true, false}) {
+        const double a = centre ? gridNodes[i] : gp.mps[i];
+        const double b = centre ? nodes[i] : profile.mps[i];
         if (std::memcmp(&a, &b, sizeof a) != 0)
           throw Error(malformed + "the mps profile of its divergence grid differs from the search's at entry " +
-                      std::to_string(i) + " (from 0): " + (redshift ? "redshift " : "mps ") + exact(a) +
+                      std::to_string(i) + " (from 0): " + (centre ? node : "mps ") + exact(a) +
                       " against " + exact(b) + "; they must be equal");
       }
     if (grid.cellSizeMps != *result.config.divergenceCellSize)
@@ -304,7 +318,7 @@ namespace {
            [&grid] (std::size_t c) { return grid.centreSky[3*c] * kDegrees; }),
       real("cellDec", "declination of the cell centre, in degrees",
            [&grid] (std::size_t c) { return grid.centreSky[3*c+1] * kDegrees; }),
-      real("cellRed", "redshift of the cell centre", [&grid] (std::size_t c) { return grid.centreSky[3*c+2]; }),
+      real("cellRed", "redshift of the cell centre, NaN without a distance table", [&grid] (std::size_t c) { return grid.centreSky[3*c+2]; }),
       real("cellDist", "comoving distance of the cell centre, in coordinate units",
            [&cells] (std::size_t c) {
              return cells.cellDistanceMin[c] == 0. ? 0. : (cells.cellDistanceMin[c] + cells.cellDistanceMax[c]) / 2.;
@@ -353,20 +367,27 @@ namespace {
     otswap::io::TablePart part;
     part.extname = "MPSPROF";
     part.twin = "mps";
-    part.columns = {Column{"redshift", 'D', "centre of the redshift bin", "", {}, {}},
+    part.columns = {byDistance ? Column{"distance", 'D', "centre of the distance bin, coordinate units", "", {}, {}}
+                               : Column{"redshift", 'D', "centre of the redshift bin", "", {}, {}},
                     Column{"MPS", 'D', "mean particle separation in the bin", "", {}, {}},
                     Column{"nTracers", 'J', "tracers in the bin", "", {}, {}}};
-    part.nRows = profile.redshift.size();
+    part.nRows = nodes.size();
     part.options.precision = kLossless;
     part.options.keywords = {{"PRODUCT", "divergence mps profile", "what the table holds"},
-                             {"BITVFV", bitvf::internal::version, "bitvf version"},
-                             {"ZMIN", number(grid.mpsProfile.redshiftMin), "lowest redshift binned"},
-                             {"ZMAX", number(grid.mpsProfile.redshiftMax), "highest redshift binned"},
-                             {"MPSREPR", number(grid.mpsProfile.representative),
-                              "count-weighted median mps, coordinate units"}};
-    const otswap::MpsProfile* p = &grid.mpsProfile;
-    part.fillRow = [p] (const std::size_t row, std::vector<double>& values, std::vector<std::int64_t>&) {
-      values[0] = p->redshift[row];
+                             {"BITVFV", bitvf::internal::version, "bitvf version"}};
+    if (byDistance) {
+      part.options.keywords.push_back({"DISTMIN", number(gp.distanceMin), "lowest distance binned, coordinate units"});
+      part.options.keywords.push_back({"DISTMAX", number(gp.distanceMax), "highest distance binned, coordinate units"});
+    }
+    else {
+      part.options.keywords.push_back({"ZMIN", number(gp.redshiftMin), "lowest redshift binned"});
+      part.options.keywords.push_back({"ZMAX", number(gp.redshiftMax), "highest redshift binned"});
+    }
+    part.options.keywords.push_back({"MPSREPR", number(gp.representative), "count-weighted median mps, coordinate units"});
+    const std::vector<double>* centres = &gridNodes;
+    const otswap::MpsProfile* p = &gp;
+    part.fillRow = [p, centres] (const std::size_t row, std::vector<double>& values, std::vector<std::int64_t>&) {
+      values[0] = (*centres)[row];
       values[1] = p->mps[row];
       values[2] = (double)p->count[row];
     };
@@ -384,6 +405,8 @@ namespace {
     check_size(cat.centre.size(), 3 * n, name + ".centre", writer);
     check_size(cat.centreSky.size(), result.geometry == otswap::Geometry::Lightcone ? 3 * n : 0,
                name + ".centreSky", writer);
+    check_size(cat.centreDistance.size(), result.geometry == otswap::Geometry::Lightcone ? n : 0,
+               name + ".centreDistance", writer);
     check_size(cat.radius.size(), n, name + ".radius", writer);
     check_size(cat.radiusExt.size(), n, name + ".radiusExt", writer);
     check_size(cat.deltaAv.size(), nt, name + ".deltaAv", writer);
@@ -401,8 +424,10 @@ namespace {
                              [&cat] (std::size_t b) { return cat.centreSky[3*b] * kDegrees; }));
       sources.push_back(real("centreDec", "declination of the centre, in degrees",
                              [&cat] (std::size_t b) { return cat.centreSky[3*b+1] * kDegrees; }));
-      sources.push_back(real("centreRed", "redshift of the centre",
+      sources.push_back(real("centreRed", "redshift of the centre, NaN without a distance table",
                              [&cat] (std::size_t b) { return cat.centreSky[3*b+2]; }));
+      sources.push_back(real("centreDC", "comoving distance of the centre from the observer, coordinate units",
+                             [&cat] (std::size_t b) { return cat.centreDistance[b]; }));
     }
     sources.insert(sources.end(), {
       real("centreX", "x of the centre, in coordinate units", [&cat] (std::size_t b) { return cat.centre[3*b]; }),
@@ -625,7 +650,9 @@ void bitvf::io::writeGalaxies (const std::string& file, const Result& result)
   check_size(a.overdenseIndex.size(), n, "assignment.overdenseIndex", "writeGalaxies");
   check_size(a.distance.size(), n, "assignment.distance", "writeGalaxies");
   const bool lightcone = result.geometry == otswap::Geometry::Lightcone;
-  const bool boundedCut = std::isfinite(result.redshiftCut.min) || std::isfinite(result.redshiftCut.max);
+  const bool distanceCut = std::isfinite(result.distanceCut.min) || std::isfinite(result.distanceCut.max);
+  const bool boundedCut = distanceCut || std::isfinite(result.redshiftCut.min) ||
+                          std::isfinite(result.redshiftCut.max);
   check_size(a.inMask.size(), lightcone ? n : 0, "assignment.inMask", "writeGalaxies");
   if (lightcone && (boundedCut || !a.inCut.empty())) check_size(a.inCut.size(), n, "assignment.inCut", "writeGalaxies");
   if (!lightcone) check_size(a.inCut.size(), 0, "assignment.inCut", "writeGalaxies");
@@ -644,7 +671,8 @@ void bitvf::io::writeGalaxies (const std::string& file, const Result& result)
     real("distance", "distance from the centre of its basin, in coordinate units",
          [&a] (std::size_t i) { return a.distance[i]; })};
   if (lightcone) sources.push_back(flag("inMask", "0 on an unobserved pixel of the mask", a.inMask));
-  if (lightcone && boundedCut) sources.push_back(flag("inCut", "0 outside the redshift cut, skipped", a.inCut));
+  if (lightcone && boundedCut) sources.push_back(flag("inCut", distanceCut ? "0 outside the distance cut, skipped"
+                                                                   : "0 outside the redshift cut, skipped", a.inCut));
   if (result.limits) sources.push_back(flag("inBox", "0 outside the box limits, skipped", a.inBox));
   if (!a.used.empty())
     sources.push_back(flag("used", "1 when a displacement of the tracer entered the divergence", a.used));

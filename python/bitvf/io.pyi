@@ -25,8 +25,9 @@ wrote it; GEOMETRY, box or lightcone; the row count, NBASINS, NCELLS or NOBJECTS
 and SIGUNIT, the smoothing sigma and its unit, mps or coordinate; CELLSIZE,
 the divergence cell size used, in units of the mps; MPS, in coordinate
 units (a box); RANDSEED, ``Result.random_seed``, when set; for a lightcone,
-ZCUTMIN and ZCUTMAX, the bounds of ``Result.redshift_cut``, each only when
-finite, NRANDUSE, the randoms used (``Counts.randoms``), and MASKNSID,
+ZCUTMIN and ZCUTMAX, the bounds of ``Result.redshift_cut``, then DCUTMIN
+and DCUTMAX, those of ``Result.distance_cut``, each only when finite,
+NRANDUSE, the randoms used (``Counts.randoms``), and MASKNSID,
 ``Result.mask_nside``; for a box, BOXLIM = 1, then BOXXLO, BOXXHI, BOXYLO,
 BOXYHI, BOXZLO, BOXZHI, when ``Result.limits`` is set. A
 number is written as the shortest decimal of at most 17 significant digits
@@ -40,7 +41,8 @@ files carry ``fieldCentre``. It has no galaxies file.
 
 A lightcone result is written as a box one, with the sky columns and
 keywords above in place of the box's. Its divergence file also holds the
-mps(z) profile, in a second table (see ``write_divergence``).
+mps profile, in redshift or in distance, in a second table (see
+``write_divergence``).
 """
 
 import enum
@@ -105,7 +107,9 @@ def write_voids(file: Path, result: Result) -> None:
     """Write the voids, one row per void (``Result.voids``).
 
     Columns: index (K); in a lightcone centreRA and centreDec, in degrees,
-    and centreRed; centreX, centreY, centreZ; radius, radiusExt; deltaAv;
+    centreRed (NaN without a distance table) and centreDC, the comoving
+    distance of the centre from the observer in coordinate units
+    (``BasinCatalog.centre_distance``); centreX, centreY, centreZ; radius, radiusExt; deltaAv;
     delta2Mps; edgeFlag (J; 0 none, 1 extended basin only, 2 core);
     contamination; nTracers (K). A field
     result has no deltaAv, delta2Mps and nTracers, and has fieldCentre after
@@ -169,11 +173,14 @@ def write_divergence(file: Path, result: Result) -> None:
 
     A lightcone file has, after the common keywords, the record of the grid:
     DISTMIN, DISTMAX, in coordinate units, and RAMIN, RAMAX, DECMIN, DECMAX,
-    in degrees, with CELLSIZE. The mps(z) profile follows in a second table,
-    HDU MPSPROF in FITS and the twin file ``<stem>.mps.<ext>`` in ASCII
-    (``otswap.io.twin_file``), with columns redshift, MPS and nTracers (J),
-    17 digits, and keywords PRODUCT (divergence mps profile), BITVFV, ZMIN,
-    ZMAX and MPSREPR. It holds no GEOMETRY.
+    in degrees, with CELLSIZE; the column cellRed is NaN without a distance
+    table. The mps profile follows in a second table, HDU MPSPROF in FITS
+    and the twin file ``<stem>.mps.<ext>`` in ASCII
+    (``otswap.io.twin_file``), with columns redshift (distance, in
+    coordinate units, for a profile in distance), MPS and nTracers (J), 17
+    digits, and keywords PRODUCT (divergence mps profile), BITVFV, ZMIN and
+    ZMAX (DISTMIN and DISTMAX for a profile in distance) and MPSREPR, as
+    otswap names them. It holds no GEOMETRY.
 
     Parameters
     ----------
@@ -205,7 +212,8 @@ def write_galaxies(file: Path, result: Result) -> None:
     Columns: id (K), ``Result.ids``; cellIndex (K); voidIndex (K);
     overdenseIndex (K); distance, from the centre of the tracer's basin, NaN
     for a tracer in no basin; inMask (J), only for a lightcone; inCut (J),
-    only in a lightcone with a bounded ``Result.redshift_cut``; inBox (J),
+    only in a lightcone with a bounded ``Result.redshift_cut`` or
+    ``Result.distance_cut``; inBox (J),
     only when ``Result.limits`` is set; used (J), except after
     ``find_voids_box_from_divergence``; uncorrected (J), outsideGrid (J) and
     outsideCut (J), only when those flags are filled. Keywords as in the module description,
@@ -260,7 +268,7 @@ def read_divergence(file: Path, *, angle_unit: Optional[str] = None) -> Divergen
 
     A lightcone file gives a lightcone grid: the record that defines the
     cells (distance, right-ascension and declination limits, cell size), the
-    mps(z) profile of its second part, and the per-cell columns, with
+    mps profile of its second part, in redshift or in distance, and the per-cell columns, with
     ``masked``. The file holds angles in degrees; the grid reports them in
     ``angle_unit``, equal to the grid that was written up to the rounding of
     the right-ascension and declination limits, so that a tracer within

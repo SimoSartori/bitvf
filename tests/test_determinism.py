@@ -55,6 +55,12 @@ class Lcg:
         return lo + self.unit() * (hi - lo)
 
 
+# The counts hashed, a fixed list so that a count added later leaves the reference hashes valid.
+COUNTS = ("displacements", "displacements_rejected", "randoms", "randoms_outside_grid", "randoms_outside_mask",
+          "randoms_outside_redshift_cut", "tracers", "tracers_in_masked_cells", "tracers_outside_box",
+          "tracers_outside_cut", "tracers_outside_grid", "tracers_outside_mask", "tracers_outside_redshift_cut",
+          "tracers_uncorrected", "tracers_used")
+
 def box_points(n, size, seed):
     g = Lcg(seed)
     return np.array([[g.uniform(0.0, size) for _ in range(3)] for _ in range(n)])
@@ -107,7 +113,7 @@ def search_digests(out, key, r):
     if r.assignment is not None:
         out[f"{key}.assignment.distance"] = digest(r.assignment.distance)
     counts = r.counts
-    out[f"{key}.counts"] = digest([getattr(counts, n) for n in dir(counts) if not n.startswith("_")])
+    out[f"{key}.counts"] = digest([getattr(counts, n) for n in COUNTS])
 
 
 def compute():

@@ -59,6 +59,16 @@ def reconstruction(sky, mask, distances):
 
 
 @pytest.fixture(scope="module")
+def cartesian(sky, mask, distances):
+    tracers = otswap.to_cartesian(sky[0], distances, angle_unit="deg")
+    randoms = otswap.to_cartesian(sky[1], distances, angle_unit="deg")
+    rec = otswap.reconstruct_lightcone_cartesian(
+        tracers, randoms, mask=mask, n_bins=1, angle_unit="deg",
+        config=otswap.Config(n_realizations=2, seed=1, verbosity="silent"))
+    return rec, tracers, randoms
+
+
+@pytest.fixture(scope="module")
 def result(reconstruction, sky, mask):
     return bitvf.find_voids_lightcone(reconstruction, sky[1], mask=mask, angle_unit="deg",
                                       config=kept(divergence_cell_size=0.4))
@@ -172,7 +182,32 @@ def test_cartesian_positions(reconstruction, sky, mask, distances, result):
         tracers, reconstruction.displacement, randoms, mask=mask, distances=distances,
         mps_profile=reconstruction.mps_profile, angle_unit="deg", config=kept(divergence_cell_size=0.4))
     assert c.geometry == "lightcone" and c.angle_unit == "deg" and c.n_tracers == 500
+    assert c.voids.centre_distance.shape == (c.voids.n_basins,) and not np.isnan(c.voids.centre_sky[:, 2]).any()
     assert c.divergence.n_cells == result.divergence.n_cells
+
+
+def test_cartesian_without_a_table(cartesian, mask):
+    rec, tracers, randoms = cartesian
+    config = kept(divergence_cell_size=0.4)
+    a = bitvf.find_voids_lightcone_from_cartesian(rec, randoms, mask=mask, angle_unit="deg", config=config)
+    b = bitvf.find_voids_lightcone_from_cartesian(tracers, rec.displacement, randoms, rec.valid, mask=mask,
+                                                  mps_profile=rec.mps_profile, angle_unit="deg", config=config)
+    assert a.distances is None and a.mps_profile is not None and a.mps_profile.distance.size > 0
+    assert a.divergence.mps_profile.distance.size > 0 and a.mps_profile.redshift.size == 0
+    assert a.voids.n_basins > 0 and np.array_equal(a.voids.centre, b.voids.centre)
+    assert np.isnan(a.voids.centre_sky[:, 2]).all() and np.isnan(a.divergence.centre_sky[:, 2]).all()
+    assert np.allclose(a.voids.centre_distance, np.linalg.norm(a.voids.centre, axis=1), rtol=1e-14, atol=0.0)
+    assert a.distance_cut.min == -np.inf and a.redshift_cut.min == -np.inf
+    error(lambda: bitvf.find_voids_lightcone_from_cartesian(rec, randoms, mask=mask, angle_unit="deg",
+                                                            distance_cut=(1.0, 2.0)),
+          "find_voids_lightcone_from_cartesian: distance_cut does not apply to a reconstruction")
+    error(lambda: bitvf.find_voids_lightcone_from_cartesian(tracers, rec.displacement, randoms, mask=mask,
+                                                            angle_unit="deg"),
+          "find_voids_lightcone_from_cartesian: mps_profile is required with arrays")
+    error(lambda: bitvf.find_voids_lightcone_from_cartesian(tracers, rec.displacement, randoms, mask=mask,
+                                                            mps_profile=rec.mps_profile, angle_unit="deg",
+                                                            distance_cut=(1.0, 2.0, 3.0)),
+          "distance_cut must be an otswap.DistanceCut or a (min, max) pair; it holds 3 values")
 
 
 def test_a_reused_grid_may_come_back_in_another_unit(reconstruction, sky, mask, result):
@@ -298,6 +333,29 @@ def test_run_lightcone_with_external_randoms(sky, mask, distances):
           "randoms_sky_second_pass is empty; omit it unless the second pass takes external randoms")
 
 
+# run_lightcone_from_cartesian mirrors run_lightcone on Cartesian positions; the correction needs a table.
+def test_run_lightcone_from_cartesian(cartesian, mask, distances):
+    _, tracers, randoms = cartesian
+    run = bitvf.run_lightcone_from_cartesian(tracers, randoms, mask=mask, angle_unit="deg",
+                                             config=lightcone_config(keep_reconstructions=True))
+    assert run.voids.distances is None and np.isnan(run.voids.voids.centre_sky[:, 2]).all()
+    assert run.reconstruction.geometry == "lightcone" and run.zspace_voids is None
+    rsd = bitvf.LightconeRsd(bias=otswap.BiasTable([0.0, 1.5], [1.0, 1.5]), sigma=10.0, zspace_voids=True,
+                             correction=otswap.CorrectionConfig(verbosity="silent"))
+    error(lambda: bitvf.run_lightcone_from_cartesian(tracers, randoms, mask=mask, angle_unit="deg",
+                                                     config=lightcone_config(rsd=rsd)),
+          "no distance table is given; the correction needs one")
+    cut = (distances.distance_at(0.26), distances.distance_at(0.39))
+    run = bitvf.run_lightcone_from_cartesian(tracers, randoms, mask=mask, distances=distances, angle_unit="deg",
+                                             config=lightcone_config(rsd=rsd), distance_cut=cut)
+    assert run.voids.n_tracers == 500 and run.zspace_voids is not None
+    assert run.voids.counts.tracers_outside_distance_cut > 0 and run.voids.random_seed == 1 + 104729
+    error(lambda: bitvf.run_lightcone_from_cartesian(tracers, randoms, np.empty((0, 3)), mask=mask,
+                                                     distances=distances, angle_unit="deg",
+                                                     config=lightcone_config(rsd=rsd)),
+          "randoms_second_pass is empty; omit it unless the second pass takes external randoms")
+
+
 # --------------------------------------------------------------------------
 # files
 
@@ -412,8 +470,8 @@ def assert_same_lightcone_grid(g, out, prefix, values):
                         ("cell_ra_min", "cell_ra_max", "cell_dec_min", "cell_dec_max", "cell_distance_min",
                          "cell_distance_max", "centre_sky", "masked")}, out, prefix + ".")
     profile = g.mps_profile
-    assert_same_arrays({"redshift": profile.redshift, "mps": profile.mps, "count": profile.count}, out,
-                       prefix + ".mps_profile.")
+    assert_same_arrays({"redshift": profile.redshift, "distance": profile.distance, "mps": profile.mps,
+                        "count": profile.count}, out, prefix + ".mps_profile.")
 
 
 def assert_same_lightcone(r, out, prefix=""):
@@ -421,13 +479,17 @@ def assert_same_lightcone(r, out, prefix=""):
     p = prefix + "." if prefix else ""
     values = scalars(out)
     for name in ("tracers_outside_cut", "tracers_outside_mask", "tracers_outside_redshift_cut", "randoms",
-                 "randoms_outside_mask", "randoms_outside_redshift_cut", "tracers_in_masked_cells",
+                 "randoms_outside_mask", "randoms_outside_redshift_cut", "tracers_outside_distance_cut",
+                 "randoms_outside_distance_cut", "tracers_in_masked_cells",
                  "randoms_outside_grid", "displacements_rejected"):
         assert getattr(r.counts, name) == values[f"{p}counts.{name}"], name
     assert r.mask_nside == values[p + "mask_nside"]
     assert same_double(r.redshift_cut.min, values[p + "redshift_cut_min"])
     assert same_double(r.redshift_cut.max, values[p + "redshift_cut_max"])
-    assert_same_arrays({"redshift": r.mps_profile.redshift, "mps": r.mps_profile.mps,
+    assert same_double(r.distance_cut.min, values[p + "distance_cut_min"])
+    assert same_double(r.distance_cut.max, values[p + "distance_cut_max"])
+    assert_same_arrays({"redshift": r.mps_profile.redshift, "distance": r.mps_profile.distance,
+                        "mps": r.mps_profile.mps,
                         "count": r.mps_profile.count}, out, p + "mps_profile.")
     assert_same_arrays({"in_cut": r.assignment.in_cut}, out, p + "assignment.")
     assert_same_lightcone_grid(r.divergence, out, p + "grid", values)
@@ -469,15 +531,49 @@ def test_find_voids_lightcone_cartesian(tmp_path, capsys, reconstruction, sky, m
     config = lc_config()
     tracers = otswap.to_cartesian(in_unit(sky[0], unit), distances, angle_unit=unit)
     randoms = otswap.to_cartesian(in_unit(sky[1], unit), distances, angle_unit=unit)
+    cut = (distances.distance_at(CUT[0]), distances.distance_at(CUT[1]))
     r = bitvf.find_voids_lightcone_from_cartesian(
         tracers, reconstruction.displacement, randoms, reconstruction.valid, mask=mask, distances=distances,
-        mps_profile=reconstruction.mps_profile, angle_unit=unit, config=config, redshift_cut=CUT)
+        mps_profile=reconstruction.mps_profile, angle_unit=unit, config=config, distance_cut=cut)
     printed = capsys.readouterr().out
     out = run_cpp(tmp_path, "lightcone", {"tracers": tracers, "randoms": randoms}, form="cartesian",
                   complete=complete_file(tmp_path, reconstruction), mask=FITS, omega_m=0.3, h=0.7, angles=unit,
-                  cut_min=CUT[0], cut_max=CUT[1], **config_params(config))
+                  cut_min=cut[0], cut_max=cut[1], **config_params(config))
     assert_same_lightcone(r, out)
     assert_same_report(printed, out)
+    assert r.counts.tracers_outside_distance_cut > 0 and r.counts.tracers_outside_redshift_cut == 0
+    assert (r.distance_cut.min, r.distance_cut.max) == cut
+
+
+@needs_cpp
+@pytest.mark.parametrize("unit", UNITS)
+def test_find_voids_lightcone_cartesian_reconstruction(tmp_path, capsys, cartesian, mask, unit):
+    rec, tracers, randoms = cartesian
+    config = lc_config()
+    r = bitvf.find_voids_lightcone_from_cartesian(rec, randoms, mask=mask, angle_unit=unit, config=config)
+    printed = capsys.readouterr().out
+    out = run_cpp(tmp_path, "lightcone", {"randoms": randoms}, form="cartesian_reconstruction",
+                  complete=complete_file(tmp_path, rec), mask=FITS, omega_m=0.3, h=0.7, angles=unit,
+                  **config_params(config))
+    assert_same_lightcone(r, out)
+    assert_same_report(printed, out)
+    assert r.distances is None and np.isnan(r.voids.centre_sky[:, 2]).all()
+
+
+@needs_cpp
+@pytest.mark.parametrize("form", ("arrays", "reconstruction"))
+def test_lightcone_grid_from_cartesian_is_the_library_grid(tmp_path, cartesian, mask, form):
+    rec, tracers, randoms = cartesian
+    if form == "reconstruction":
+        g = bitvf.lightcone_grid_from_cartesian(rec, randoms, mask=mask, angle_unit="deg", cell_size=0.4)
+        arrays = {"randoms": randoms}
+    else:
+        g = bitvf.lightcone_grid_from_cartesian(tracers, randoms, mask=mask, mps_profile=rec.mps_profile,
+                                                cell_size=0.4, angle_unit="deg")
+        arrays = {"tracers": tracers, "randoms": randoms}
+    out = run_cpp(tmp_path, "lightcone_grid_cartesian", arrays, form=form, complete=complete_file(tmp_path, rec),
+                  mask=FITS, omega_m=0.3, h=0.7, angles="deg", table=0, cell=0.4)
+    assert_same_lightcone_grid(g, out, "grid", scalars(out))
 
 
 @needs_cpp
@@ -573,3 +669,50 @@ def test_run_lightcone_with_correction_is_the_library_run(tmp_path, capsys, sky,
     assert r.voids.uncorrected.dtype == bool and r.voids.outside_cut.dtype == bool
     assert np.asarray(r.reconstruction.displacement).tobytes() == \
         Path(f"{out}.reconstruction.displacement").read_bytes()
+
+
+@needs_cpp
+@pytest.mark.parametrize("mode", ["none", "resample", "external"])
+@pytest.mark.parametrize("unit", UNITS)
+def test_run_lightcone_from_cartesian_is_the_library_run(tmp_path, capsys, cartesian, mask, distances, mode, unit):
+    _, tracers, randoms = cartesian
+    verbosity = "detailed"
+    modes = {"none": bitvf.SecondPassRandoms.NONE, "resample": bitvf.SecondPassRandoms.RESAMPLE,
+             "external": bitvf.SecondPassRandoms.EXTERNAL}
+    config = bitvf.LightconeConfig(ot=otswap.Config(n_realizations=2, seed=11, verbosity=verbosity), n_bins=1,
+                                   rsd=rsd_for(modes[mode], verbosity, True), voids=lc_config(verbosity),
+                                   keep_reconstructions=True)
+    cut = (distances.distance_at(CUT[0]), distances.distance_at(CUT[1]))
+    second = np.ascontiguousarray(randoms[::-1])
+    arrays = {"tracers": tracers, "randoms": randoms}
+    if mode == "external":
+        arrays["randoms2"] = second
+    ids = np.arange(500, dtype=np.int64) + 3
+    r = bitvf.run_lightcone_from_cartesian(tracers, randoms, second if mode == "external" else None, mask=mask,
+                                           distances=distances, angle_unit=unit, config=config, distance_cut=cut,
+                                           ids=ids)
+    printed = capsys.readouterr().out
+    out = run_cpp(tmp_path, "run_lightcone", arrays, {"ids": ids}, form="cartesian", mask=FITS, omega_m=0.3, h=0.7,
+                  angles=unit, n_realizations=2, seed=11, n_bins=1, cut_min=cut[0], cut_max=cut[1],
+                  bias=DATA / "lightcone_bias.dat", rsd_sigma=10.0, second=mode, zspace=1, keep_reconstructions=1,
+                  **config_params(config.voids))
+    assert_same_lightcone(r.voids, out, "voids")
+    assert_same_lightcone(r.zspace_voids, out, "zspace")
+    assert_same_report(printed, out)
+    assert "runLightconeFromCartesian" in printed
+    assert np.asarray(r.reconstruction.displacement).tobytes() == \
+        Path(f"{out}.reconstruction.displacement").read_bytes()
+
+
+@needs_cpp
+def test_run_lightcone_from_cartesian_without_a_table_is_the_library_run(tmp_path, capsys, cartesian, mask):
+    _, tracers, randoms = cartesian
+    config = bitvf.LightconeConfig(ot=otswap.Config(n_realizations=2, seed=7, verbosity="normal"), n_bins=1,
+                                   voids=lc_config("normal"))
+    r = bitvf.run_lightcone_from_cartesian(tracers, randoms, mask=mask, angle_unit="deg", config=config)
+    printed = capsys.readouterr().out
+    out = run_cpp(tmp_path, "run_lightcone", {"tracers": tracers, "randoms": randoms}, form="cartesian", table=0,
+                  mask=FITS, omega_m=0.3, h=0.7, angles="deg", n_realizations=2, seed=7, n_bins=1,
+                  **config_params(config.voids))
+    assert_same_lightcone(r.voids, out, "voids")
+    assert_same_report(printed, out)

@@ -252,7 +252,7 @@ namespace {
   {
     static const LightconeGrid g = [] {
       const std::vector<double> sky = objects(4000, 1);
-      const internal::LightconeExtent e = internal::lightcone_extent(sky, {}, {}, {}, table());
+      const internal::LightconeExtent e = internal::lightcone_extent(sky, {}, {}, {}, &table());
       DivergenceGrid record;
       record.geometry = otswap::Geometry::Lightcone;
       record.distanceMin = e.distanceMin;
@@ -265,7 +265,7 @@ namespace {
       record.mpsProfile.redshift = {0.1, 0.5};
       record.mpsProfile.mps = {5., 6.};
       const otswap::Mask mask(std::vector<double>(12, 1.), otswap::PixelOrdering::Ring);
-      return internal::lightcone_grid(record, table(), mask);
+      return internal::lightcone_grid(record, &table(), mask);
     }();
     return g;
   }

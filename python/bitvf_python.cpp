@@ -468,6 +468,22 @@ namespace {
     return cut;
   }
 
+  /// The distance cut from None (no cut), an otswap.DistanceCut or a
+  /// (min, max) pair. The values are checked by the library.
+  otswap::DistanceCut to_distance_cut (nb::handle value, const std::string& name)
+  {
+    otswap::DistanceCut cut;
+    if (value.is_none()) return cut;
+    if (nb::isinstance<otswap::DistanceCut>(value)) return nb::cast<otswap::DistanceCut>(value);
+    const std::vector<double> c = column(value, name);
+    if (c.size() != 2)
+      throw bitvf::Error(name + " must be an otswap.DistanceCut or a (min, max) pair; it holds " +
+                         std::to_string(c.size()) + " values");
+    cut.min = c[0];
+    cut.max = c[1];
+    return cut;
+  }
+
   /// A new read-only array of the given shape that owns its values.
   View<double> owned_doubles (std::vector<double>&& values, const std::vector<std::size_t>& shape)
   {
@@ -1304,7 +1320,12 @@ NB_MODULE(_bitvf, m)
                  "Cartesian centre, in coordinate units, shape (n_basins, 3).")
     .def_prop_ro("centre_sky", [] (CatalogHandle self) {
         return angles(self, catalog_of(self).centreSky, "centre_sky", true);
-      }, "Sky coordinates of the centre, in angle_unit, shape (n_basins, 3); (0, 3) in a box.")
+      }, "Sky coordinates of the centre, in angle_unit, shape (n_basins, 3); (0, 3) in a box. The redshift is "
+         "NaN without a distance table.")
+    .def_prop_ro("centre_distance", [] (CatalogHandle self) {
+        return rows<double>(self, catalog_of(self).centreDistance);
+      }, "Lightcone: comoving distance of the centre from the observer, in coordinate units, shape (n_basins,); "
+         "(0,) in a box.")
     .def_prop_ro("radius", [] (CatalogHandle self) { return rows<double>(self, catalog_of(self).radius); },
                  "Radius of the sphere with the volume of the core, in coordinate units.")
     .def_prop_ro("radius_ext", [] (CatalogHandle self) { return rows<double>(self, catalog_of(self).radiusExt); },
@@ -1358,8 +1379,9 @@ NB_MODULE(_bitvf, m)
     .def_prop_ro("mps", [] (const bitvf::DivergenceGrid& g) { return g.mps; },
                  "Box: the mean particle separation the grid was built with, in coordinate units.")
     .def_prop_ro("mps_profile", [] (const bitvf::DivergenceGrid& g) -> const otswap::MpsProfile* {
-        return g.mpsProfile.redshift.empty() ? nullptr : &g.mpsProfile;
-      }, nb::rv_policy::reference_internal, "Lightcone: the mps(z) profile; None for a box.")
+        return g.mpsProfile.mps.empty() ? nullptr : &g.mpsProfile;
+      }, nb::rv_policy::reference_internal, "Lightcone: the mps(z) profile, or mps(d) for a profile in distance; "
+         "None for a box.")
     .def_prop_ro("cell_ra_min", [] (GridHandle self) {
         return angles(self, grid_of(self).cellRaMin, "cell_ra_min", false); })
     .def_prop_ro("cell_ra_max", [] (GridHandle self) {
@@ -1454,6 +1476,12 @@ NB_MODULE(_bitvf, m)
             "Lightcone: randoms on unobserved pixels of the mask, removed. 0 in a box.")
     .def_ro("randoms_outside_redshift_cut", &bitvf::Counts::randomsOutsideRedshiftCut,
             "Lightcone: of the randoms on observed pixels, those outside the redshift cut, removed. 0 in a box.")
+    .def_ro("tracers_outside_distance_cut", &bitvf::Counts::tracersOutsideDistanceCut,
+            "Cartesian lightcone search: of the tracers on observed pixels, those outside the distance cut, "
+            "skipped. 0 elsewhere.")
+    .def_ro("randoms_outside_distance_cut", &bitvf::Counts::randomsOutsideDistanceCut,
+            "Cartesian lightcone search: of the randoms on observed pixels, those outside the distance cut, "
+            "removed. 0 elsewhere.")
     .def_ro("tracers_in_masked_cells", &bitvf::Counts::tracersInMaskedCells,
             "Lightcone: tracers on an observed pixel whose cell is masked; they keep their cell but are in no "
             "basin. 0 in a box.")
@@ -1515,19 +1543,27 @@ NB_MODULE(_bitvf, m)
                  "Box: the mean particle separation the search used, in coordinate units; NaN in a "
                  "lightcone and in a field result given none.")
     .def_prop_ro("mps_profile", [] (const bitvf::Result& r) -> const otswap::MpsProfile* {
-        return r.mpsProfile.redshift.empty() ? nullptr : &r.mpsProfile;
-      }, nb::rv_policy::reference_internal, "Lightcone: the mps(z) profile; None for a box.")
+        return r.mpsProfile.mps.empty() ? nullptr : &r.mpsProfile;
+      }, nb::rv_policy::reference_internal, "Lightcone: the mps(z) profile, or mps(d) for a profile in distance; "
+         "None for a box.")
     .def_prop_ro("mask_nside", [] (const bitvf::Result& r) { return r.maskNside; },
                  "Lightcone: the NSIDE of the mask the search was given; 0 in a box.")
     .def_prop_ro("redshift_cut", [] (const bitvf::Result& r) -> nb::object {
         if (r.geometry == otswap::Geometry::Box) return nb::none();
         return nb::cast(r.redshiftCut);
-      }, "Lightcone: the closed range of observed redshift the search kept, an otswap.RedshiftCut; None for "
-         "a box.")
+      }, "Lightcone: the closed range of observed redshift the search kept, an otswap.RedshiftCut; it cuts "
+         "nothing in a Cartesian search; None for a box.")
+    .def_prop_ro("distance_cut", [] (const bitvf::Result& r) -> nb::object {
+        if (r.geometry == otswap::Geometry::Box) return nb::none();
+        return nb::cast(r.distanceCut);
+      }, "Lightcone: the closed range of comoving distance from the observer a Cartesian search kept, in "
+         "coordinate units, an otswap.DistanceCut; it cuts nothing in a search from sky positions; None for a "
+         "box.")
     .def_prop_ro("distances", [] (const bitvf::Result& r) -> nb::object {
         if (!r.distances) return nb::none();
         return nb::cast(otswap::DistanceTable(*r.distances));
-      }, "Lightcone: the distance table of the search, a copy; None for a box.")
+      }, "Lightcone: the distance table of the search, a copy; None for a box and for a Cartesian search "
+         "given none.")
     .def_prop_ro("counts", [] (bitvf::Result& r) -> bitvf::Counts& { return r.counts; },
                  nb::rv_policy::reference_internal, "What the search counted.")
     .def_prop_ro("elapsed_seconds", [] (const bitvf::Result& r) { return r.elapsedSeconds; },
@@ -1809,34 +1845,60 @@ NB_MODULE(_bitvf, m)
       "Find voids and overdense basins in a lightcone, from sky positions or from an otswap.Result.");
 
   m.def("find_voids_lightcone_from_cartesian",
-      [] (nb::handle tracers, nb::handle displacement, nb::handle randoms, nb::handle valid, nb::handle mask,
+      [] (nb::handle first, nb::handle displacement, nb::handle randoms, nb::handle valid, nb::handle mask,
           nb::handle distances, nb::handle mpsProfile, nb::handle angleUnit, nb::handle configArg,
-          nb::handle redshiftCut, nb::handle ids, nb::handle grid) {
+          nb::handle distanceCut, nb::handle ids, nb::handle grid) {
         const bool degrees = in_degrees(angleUnit);
         const otswap::Mask& footprint = instance<otswap::Mask>(mask, "mask", "an otswap.Mask");
         bitvf::Config config = instance<bitvf::Config>(configArg, "config", "a bitvf.Config");
         const bitvf::DivergenceGrid* reused = grid_or_null(grid);
-        const std::vector<double> t = rows3(tracers, "tracers");
-        const std::vector<double> r = rows3(randoms, "randoms");
-        const Displacements d = displacements_of(displacement, valid, t.size() / 3);
-        const otswap::DistanceTable& table = instance<otswap::DistanceTable>(distances, "distances",
-                                                                           "an otswap.DistanceTable");
-        const otswap::MpsProfile& profile = instance<otswap::MpsProfile>(mpsProfile, "mps_profile",
-                                                                       "an otswap.MpsProfile");
-        const otswap::RedshiftCut cut = to_cut(redshiftCut, "redshift_cut");
-        const std::vector<std::int64_t> identity = ids_value(ids, t.size() / 3);
         LiveReport report;
         config.log = report.log();
+        if (nb::isinstance<otswap::Result>(first)) {
+          std::vector<std::string> given;
+          if (!valid.is_none()) given.push_back("valid");
+          if (!distances.is_none()) given.push_back("distances");
+          if (!mpsProfile.is_none()) given.push_back("mps_profile");
+          if (!distanceCut.is_none()) given.push_back("distance_cut");
+          if (!ids.is_none()) given.push_back("ids");
+          if (!displacement.is_none() && !randoms.is_none()) given.push_back("displacement");
+          if (!given.empty())
+            throw bitvf::Error("find_voids_lightcone_from_cartesian: " + listed(given) +
+                               (given.size() == 1 ? " does" : " do") +
+                               " not apply to a reconstruction (otswap.Result)");
+          const nb::handle slot = randoms.is_none() ? displacement : randoms;
+          if (slot.is_none()) throw bitvf::Error("find_voids_lightcone_from_cartesian: randoms is required");
+          const otswap::Result& reconstruction = nb::cast<const otswap::Result&>(first);
+          const std::vector<double> r = rows3(slot, "randoms");
+          return result_object(report.run([&] {
+            return bitvf::findVoidsLightconeFromCartesian(reconstruction, r, footprint, config, reused);
+          }), degrees);
+        }
+        if (displacement.is_none())
+          throw bitvf::Error("find_voids_lightcone_from_cartesian: displacement is required with arrays");
+        if (randoms.is_none()) throw bitvf::Error("find_voids_lightcone_from_cartesian: randoms is required");
+        if (mpsProfile.is_none())
+          throw bitvf::Error("find_voids_lightcone_from_cartesian: mps_profile is required with arrays");
+        const std::vector<double> t = rows3(first, "tracers");
+        const std::vector<double> r = rows3(randoms, "randoms");
+        const Displacements d = displacements_of(displacement, valid, t.size() / 3);
+        const otswap::DistanceTable* table = distances.is_none() ? nullptr
+          : &instance<otswap::DistanceTable>(distances, "distances", "an otswap.DistanceTable");
+        const otswap::MpsProfile& profile = instance<otswap::MpsProfile>(mpsProfile, "mps_profile",
+                                                                       "an otswap.MpsProfile");
+        const otswap::DistanceCut cut = to_distance_cut(distanceCut, "distance_cut");
+        const std::vector<std::int64_t> identity = ids_value(ids, t.size() / 3);
         return result_object(report.run([&] {
-          return bitvf::findVoidsLightconeFromCartesian(t, d.values, d.valid, r, footprint, table, profile, config,
+          return bitvf::findVoidsLightconeFromCartesian(t, d.values, d.valid, r, footprint, profile, config, table,
                                                         cut, identity, reused);
         }), degrees);
       },
-      "tracers"_a.none(), "displacement"_a.none(), "randoms"_a.none(), "valid"_a.none() = nb::none(),
-      nb::kw_only(), "mask"_a.none(), "distances"_a.none(), "mps_profile"_a.none(), "angle_unit"_a.none(),
-      "config"_a.none() = bitvf::Config(), "redshift_cut"_a.none() = nb::none(), "ids"_a.none() = nb::none(),
-      "grid"_a.none() = nb::none(),
-      "Find voids and overdense basins in a lightcone, from Cartesian positions with the observer at the origin.");
+      "tracers"_a.none(), "displacement"_a.none() = nb::none(), "randoms"_a.none() = nb::none(),
+      "valid"_a.none() = nb::none(), nb::kw_only(), "mask"_a.none(), "distances"_a.none() = nb::none(),
+      "mps_profile"_a.none() = nb::none(), "angle_unit"_a.none(), "config"_a.none() = bitvf::Config(),
+      "distance_cut"_a.none() = nb::none(), "ids"_a.none() = nb::none(), "grid"_a.none() = nb::none(),
+      "Find voids and overdense basins in a lightcone, from Cartesian positions with the observer at the origin "
+      "or from an otswap.Result of Cartesian positions.");
 
   m.def("lightcone_grid",
       [] (nb::handle first, nb::handle randomsSky, nb::handle mask, nb::handle distances, nb::handle mpsProfile,
@@ -1884,6 +1946,54 @@ NB_MODULE(_bitvf, m)
       "angle_unit"_a.none(), "redshift_cut"_a.none() = nb::none(),
       "The grid find_voids_lightcone builds, from an otswap.Result or from arrays, bit for bit.");
 
+  m.def("lightcone_grid_from_cartesian",
+      [] (nb::handle first, nb::handle randoms, nb::handle mask, nb::handle distances, nb::handle mpsProfile,
+          nb::handle cellSize, nb::handle angleUnit, nb::handle distanceCut) {
+        const bool degrees = in_degrees(angleUnit);
+        const otswap::Mask& footprint = instance<otswap::Mask>(mask, "mask", "an otswap.Mask");
+        if (randoms.is_none()) throw bitvf::Error("lightcone_grid_from_cartesian: randoms is required");
+        const std::vector<double> r = rows3(randoms, "randoms");
+        if (nb::isinstance<otswap::Result>(first)) {
+          std::vector<std::string> given;
+          if (!distances.is_none()) given.push_back("distances");
+          if (!mpsProfile.is_none()) given.push_back("mps_profile");
+          if (!distanceCut.is_none()) given.push_back("distance_cut");
+          if (!given.empty())
+            throw bitvf::Error("lightcone_grid_from_cartesian: " + listed(given) +
+                               (given.size() == 1 ? " does" : " do") +
+                               " not apply to a reconstruction (otswap.Result)");
+          const otswap::Result& reconstruction = nb::cast<const otswap::Result&>(first);
+          const std::optional<double> size = to_optional_double(cellSize, "cell_size");
+          bitvf::DivergenceGrid g;
+          {
+            nb::gil_scoped_release released;
+            g = bitvf::lightconeGridFromCartesian(reconstruction, r, footprint, size);
+          }
+          return grid_object(std::move(g), degrees);
+        }
+        if (mpsProfile.is_none())
+          throw bitvf::Error("lightcone_grid_from_cartesian: mps_profile is required with arrays");
+        if (cellSize.is_none())
+          throw bitvf::Error("lightcone_grid_from_cartesian: cell_size is required with arrays");
+        const std::vector<double> t = rows3(first, "tracers");
+        const otswap::DistanceTable* table = distances.is_none() ? nullptr
+          : &instance<otswap::DistanceTable>(distances, "distances", "an otswap.DistanceTable");
+        const otswap::MpsProfile& profile = instance<otswap::MpsProfile>(mpsProfile, "mps_profile",
+                                                                       "an otswap.MpsProfile");
+        const double size = to_double(cellSize, "cell_size");
+        const otswap::DistanceCut cut = to_distance_cut(distanceCut, "distance_cut");
+        bitvf::DivergenceGrid g;
+        {
+          nb::gil_scoped_release released;
+          g = bitvf::lightconeGridFromCartesian(t, r, footprint, profile, size, table, cut);
+        }
+        return grid_object(std::move(g), degrees);
+      },
+      "tracers"_a.none(), "randoms"_a.none(), nb::kw_only(), "mask"_a.none(),
+      "distances"_a.none() = nb::none(), "mps_profile"_a.none() = nb::none(), "cell_size"_a.none() = nb::none(),
+      "angle_unit"_a.none(), "distance_cut"_a.none() = nb::none(),
+      "The grid find_voids_lightcone_from_cartesian builds, from an otswap.Result or from arrays, bit for bit.");
+
   m.def("run_lightcone",
       [] (nb::handle tracersSky, nb::handle randomsSky, nb::handle secondPass, nb::handle mask,
           nb::handle distances, nb::handle angleUnit, nb::handle configArg, nb::handle ids) {
@@ -1916,6 +2026,40 @@ NB_MODULE(_bitvf, m)
       "ids"_a.none() = nb::none(),
       "Reconstruct a lightcone and find its voids, with the correction of redshift-space distortions when "
       "config.rsd is set.");
+
+  m.def("run_lightcone_from_cartesian",
+      [] (nb::handle tracers, nb::handle randoms, nb::handle secondPass, nb::handle mask, nb::handle distances,
+          nb::handle angleUnit, nb::handle configArg, nb::handle distanceCut, nb::handle ids) {
+        const bool degrees = in_degrees(angleUnit);
+        const otswap::Mask& footprint = instance<otswap::Mask>(mask, "mask", "an otswap.Mask");
+        const otswap::DistanceTable* table = distances.is_none() ? nullptr
+          : &instance<otswap::DistanceTable>(distances, "distances", "an otswap.DistanceTable");
+        bitvf::LightconeConfig config = instance<bitvf::LightconeConfig>(configArg, "config",
+                                                                         "a bitvf.LightconeConfig");
+        const std::vector<double> t = rows3(tracers, "tracers");
+        const std::vector<double> r = rows3(randoms, "randoms");
+        std::vector<double> second;
+        if (!secondPass.is_none()) {
+          second = rows3(secondPass, "randoms_second_pass");
+          if (second.empty())
+            throw bitvf::Error("randoms_second_pass is empty; omit it unless the second pass takes external "
+                               "randoms");
+        }
+        const otswap::DistanceCut cut = to_distance_cut(distanceCut, "distance_cut");
+        const std::vector<std::int64_t> identity = ids_value(ids, t.size() / 3);
+        LiveReport report;
+        config.ot.log = report.log();
+        config.voids.log = report.log();
+        if (config.rsd) config.rsd->correction.log = report.log();
+        return pipeline_object(report.run([&] {
+          return bitvf::runLightconeFromCartesian(t, r, footprint, config, second, table, cut, identity);
+        }), degrees);
+      },
+      "tracers"_a.none(), "randoms"_a.none(), "randoms_second_pass"_a.none() = nb::none(), nb::kw_only(),
+      "mask"_a.none(), "distances"_a.none() = nb::none(), "angle_unit"_a.none(), "config"_a.none(),
+      "distance_cut"_a.none() = nb::none(), "ids"_a.none() = nb::none(),
+      "Reconstruct a lightcone from Cartesian positions, the observer at the origin, and find its voids, with the "
+      "correction of redshift-space distortions when config.rsd is set.");
 
   // ==========================================================================
   // bitvf.io

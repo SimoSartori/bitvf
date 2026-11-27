@@ -60,7 +60,7 @@ namespace {
       sky.push_back(otswap::maths::asin(uniform(otswap::maths::sin(-0.3), otswap::maths::sin(0.3))));
       sky.push_back(uniform(0.25, 0.4));
     }
-    const internal::LightconeExtent e = internal::lightcone_extent(sky, {}, {}, {}, table());
+    const internal::LightconeExtent e = internal::lightcone_extent(sky, {}, {}, {}, &table());
     DivergenceGrid record;
     record.geometry = otswap::Geometry::Lightcone;
     record.distanceMin = e.distanceMin;
@@ -73,7 +73,7 @@ namespace {
     record.mpsProfile.redshift = {0., 0.5};
     record.mpsProfile.mps = {5., 6.};
     const otswap::Mask mask(std::vector<double>(12, 1.), otswap::PixelOrdering::Ring);
-    return internal::lightcone_grid(record, table(), mask);
+    return internal::lightcone_grid(record, &table(), mask);
   }
 
   /// Adds a basin centred on cell @p c, with @p nTracers core tracers and core volume @p volume.
@@ -85,6 +85,7 @@ namespace {
     otswap::pointToSky(x[0], x[1], x[2], distance, ra, dec);
     cat.centre.insert(cat.centre.end(), x, x + 3);
     cat.centreSky.insert(cat.centreSky.end(), {ra, dec, table().redshiftAt(distance)});
+    cat.centreDistance.push_back(distance);
     cat.nTracers.push_back(nTracers);
     coreVolume.push_back(volume);
     ++cat.nBasins;

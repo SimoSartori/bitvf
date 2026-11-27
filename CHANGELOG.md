@@ -9,6 +9,38 @@
 - In a lightcone, a Cartesian point with a NaN coordinate now gives NaN
   distance, right ascension and declination, as otswap's `pointToSky` does.
 - The CMake build asks for Python 3.10 or later, as the package does.
+- The executable reads a Cartesian lightcone with `lightcone_input = cartesian`: `d_min`/`d_max` give the distance cut, the cosmology is optional
+  (required with `perform_recons`), and a displacement file of Cartesian positions is accepted.
+- Lightcone searches accept an mps profile in comoving distance, as otswap
+  0.4's Cartesian reconstructions measure it.
+- `findVoidsLightconeFromCartesian` (C++) needs no distance table: the table
+  is an optional pointer after the configuration, required only with a
+  profile in redshift, and the redshift cut is replaced by an
+  `otswap::DistanceCut` (`Result::distanceCut`,
+  `Counts::tracersOutsideDistanceCut`, `randomsOutsideDistanceCut`). Points
+  are located by `pointToSky`, so rows beyond the table are accepted with a
+  profile in distance. Without a table, output redshifts are NaN.
+- New C++ `findVoidsLightconeFromCartesian` from an `otswap::Result` of a
+  Cartesian reconstruction, and `lightconeGridFromCartesian` (arrays or
+  result). The sky overloads refuse a Cartesian result.
+- Divergence files hold an mps profile in distance with otswap 0.4's names
+  (column `distance`, keywords `DISTMIN`, `DISTMAX` in the profile part) and
+  can be written without a distance table, `cellRed` then NaN; the reader
+  accepts both kinds and refuses a profile part with both.
+- Files record a distance cut as `DCUTMIN`, `DCUTMAX`; the galaxies file
+  writes `inCut` for a bounded distance cut too.
+- New `BasinCatalog::centreDistance` (Python `centre_distance`), the
+  comoving distance of the centre from the observer, written as the column
+  `centreDC` after `centreRed` in the lightcone void and overdense files.
+- Python mirrors the C++ Cartesian API: `find_voids_lightcone_from_cartesian`
+  takes `distance_cut` and an optional `distances`, or an `otswap.Result`;
+  new `lightcone_grid_from_cartesian`; `Result.distance_cut`,
+  `Counts.tracers_outside_distance_cut`, `randoms_outside_distance_cut`;
+  `mps_profile` returns a profile in distance instead of None.
+- New pipeline `runLightconeFromCartesian` (Python
+  `run_lightcone_from_cartesian`): `runLightcone` from Cartesian tracers and
+  randoms with a distance cut; the distance table is optional, required only
+  for the correction of redshift-space distortions.
 
 ## 0.1.0 — 2026-11-23
 
