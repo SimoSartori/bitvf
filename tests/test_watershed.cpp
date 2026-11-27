@@ -311,8 +311,9 @@ namespace {
     /// output checked against the reference in agrees.
     std::uint64_t hash (const double cellSizeMps, bool& agrees) const
     {
+      std::vector<double> unwrapped;
       const internal::BoxSearch s = internal::check_box(tracers, displacement, valid, 4., config,
-                                                        limits, false, ids, nullptr);
+                                                        limits, false, ids, nullptr, unwrapped);
       DivergenceGrid g = internal::box_grid(s, cellSizeMps);
       internal::box_divergence(s, g);
       double wMax = 0.;

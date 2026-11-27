@@ -404,7 +404,8 @@ bitvf::internal::BoxSearch bitvf::internal::check_box (const std::vector<double>
                                                        const std::optional<otswap::BoxLimits>& limits,
                                                        const bool periodic,
                                                        const std::vector<std::int64_t>& ids,
-                                                       const DivergenceGrid* grid)
+                                                       const DivergenceGrid* grid,
+                                                       std::vector<double>& wrapped)
 {
   const std::string fn = "findVoidsBox";
   const std::size_t N = check_coordinates(tracers, "tracers", false, fn);
@@ -436,7 +437,12 @@ bitvf::internal::BoxSearch bitvf::internal::check_box (const std::vector<double>
   search.counts.tracers = N;
 
   search.inBox.assign(N, 1);
-  if (limits)
+  if (periodic) {
+    wrapped = tracers;
+    search.counts.tracersWrapped = wrap_into_box(wrapped, *limits);
+    search.tracers = &wrapped;
+  }
+  else if (limits)
     for (std::size_t i = 0; i < N; ++i)
       for (std::size_t k = 0; k < 3; ++k)
         if (!(tracers[3*i+k] >= limits->lower[k] && tracers[3*i+k] <= limits->upper[k])) {
@@ -509,6 +515,7 @@ bitvf::internal::BoxSearch bitvf::internal::check_box (const otswap::Result& rec
   const otswap::BoxLimits& box = *rec.box;
   if (rec.periodic) check_periodic_box(box, "the reconstruction's box", fn);
   search.periodic = rec.periodic;
+  search.counts.tracersWrapped = rec.selection.tracersWrapped;
 
   for (std::size_t i = 0; i < N; ++i)
     if (search.inBox[i]) {
@@ -663,7 +670,8 @@ void bitvf::internal::check_box_grid (const DivergenceGrid& grid, const double m
 bitvf::internal::BoxSearch bitvf::internal::check_box_from_divergence (const DivergenceGrid& grid,
                                                                        const std::vector<double>& tracers,
                                                                        const Config& config,
-                                                                       const std::vector<std::int64_t>& ids)
+                                                                       const std::vector<std::int64_t>& ids,
+                                                                       std::vector<double>& wrapped)
 {
   const std::string fn = "findVoidsBoxFromDivergence";
   const std::size_t N = check_coordinates(tracers, "tracers", false, fn);
@@ -711,7 +719,12 @@ bitvf::internal::BoxSearch bitvf::internal::check_box_from_divergence (const Div
   search.sigmaLength = sigma_length(config.smoothing, grid.mps);
 
   search.inBox.assign(N, 1);
-  if (grid.limits)
+  if (grid.periodic) {
+    wrapped = tracers;
+    search.counts.tracersWrapped = wrap_into_box(wrapped, *search.box);
+    search.tracers = &wrapped;
+  }
+  else if (grid.limits)
     for (std::size_t i = 0; i < N; ++i)
       for (std::size_t k = 0; k < 3; ++k)
         if (!(tracers[3*i+k] >= grid.limits->lower[k] && tracers[3*i+k] <= grid.limits->upper[k])) {

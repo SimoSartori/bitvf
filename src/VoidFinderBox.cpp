@@ -50,7 +50,14 @@ namespace {
     const bitvf::Counts& counts = search.counts;
     const std::size_t kept = counts.tracers - counts.tracersOutsideBox;
 
-    if (search.limits) {
+    if (search.periodic) {
+      std::ostringstream out = bitvf::internal::Report::line();
+      out << "wrapped " << counts.tracersWrapped << " of " << counts.tracers
+          << (counts.tracers == 1 ? " tracer" : " tracers") << " into the periodic box ";
+      bitvf::internal::Report::box(out, search.box->lower, search.box->upper);
+      report.write(out.str());
+    }
+    else if (search.limits) {
       std::ostringstream out = bitvf::internal::Report::line();
       out << "kept " << kept << " of " << counts.tracers << (counts.tracers == 1 ? " tracer: " : " tracers: ")
           << counts.tracersOutsideBox << " outside the box ";
@@ -269,8 +276,9 @@ bitvf::Result bitvf::findVoidsBox (const std::vector<double>& tracers,
                                    const DivergenceGrid* grid)
 {
   internal::Report report(config.verbosity, config.log);
+  std::vector<double> wrapped;
   const internal::BoxSearch search =
-    internal::check_box(tracers, displacement, valid, mps, config, limits, periodic, ids, grid);
+    internal::check_box(tracers, displacement, valid, mps, config, limits, periodic, ids, grid, wrapped);
   report_selection(report, search, grid != nullptr ? "the reused grid" : nullptr);
   report_checked(report, search, "given");
 
@@ -321,7 +329,8 @@ bitvf::Result bitvf::findVoidsBoxFromDivergence (const DivergenceGrid& divergenc
                                                  const std::vector<std::int64_t>& ids)
 {
   internal::Report report(config.verbosity, config.log);
-  const internal::BoxSearch search = internal::check_box_from_divergence(divergence, tracers, config, ids);
+  std::vector<double> wrapped;
+  const internal::BoxSearch search = internal::check_box_from_divergence(divergence, tracers, config, ids, wrapped);
   report_selection(report, search, "the divergence grid");
   if (report.detailed()) {
     std::ostringstream out = internal::Report::line();

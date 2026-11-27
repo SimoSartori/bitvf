@@ -81,8 +81,9 @@ namespace {
 
     internal::BoxSearch search () const
     {
+      std::vector<double> unwrapped;
       return internal::check_box(tracers, displacement, valid, kMps, config, limits, false, {},
-                                 nullptr);
+                                 nullptr, unwrapped);
     }
   };
 

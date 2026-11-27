@@ -294,6 +294,12 @@ class BoxConfig:
     both reconstructions; a pair of corners is accepted (see ``Box``). None,
     the default, for the bounding box of the tracers, or of the tracers and
     the randoms when randoms are given."""
+    periodic: bool
+    """Whether the box is periodic, for a whole simulation box with periodic
+    boundary conditions; default False. Given to both reconstructions and so
+    to every search; it requires ``limits``, each side an integer multiple
+    of the shortest. Nothing is then left out: the tracers and the randoms
+    given outside the limits are wrapped into them by otswap."""
     mps: Optional[float]
     """The mean particle separation, in coordinate units, given to both
     reconstructions. None, the default: otswap computes it on each from the
@@ -310,7 +316,8 @@ class BoxConfig:
     ``BitVFResult``; default False."""
 
     def __init__(self, *, ot: otswap.Config = otswap.Config(), limits: Optional[Box] = None,
-                 mps: Optional[float] = None, rsd: Optional[BoxRsd] = None, voids: Config = Config(),
+                 periodic: bool = False, mps: Optional[float] = None, rsd: Optional[BoxRsd] = None,
+                 voids: Config = Config(),
                  keep_reconstructions: bool = False) -> None: ...
     def __eq__(self, other: object) -> bool: ...
 
@@ -794,7 +801,8 @@ class TracerAssignment:
     @property
     def in_box(self) -> NDArray[np.bool_]:
         """False for a tracer outside the box limits, which was skipped; all
-        True without limits. Shape (0,) in a lightcone."""
+        True without limits and in a periodic box. Shape (0,) in a
+        lightcone."""
     @property
     def used(self) -> NDArray[np.bool_]:
         """True when at least one valid displacement of the tracer entered
@@ -819,7 +827,13 @@ class Counts:
     @property
     def tracers_outside_box(self) -> int:
         """With box limits, the tracers outside them, skipped
-        (``TracerAssignment.in_box``)."""
+        (``TracerAssignment.in_box``); 0 in a periodic box."""
+    @property
+    def tracers_wrapped(self) -> int:
+        """In a periodic box, the tracers outside the limits, wrapped into
+        them by a whole number of periods per axis and read, their
+        displacements unchanged; from a reconstruction, otswap's count. 0
+        elsewhere."""
     @property
     def tracers_outside_grid(self) -> int:
         """With a reused grid, the tracers outside it, excluded
@@ -960,7 +974,8 @@ class Result:
     def limits(self) -> Optional[otswap.BoxLimits]:
         """The box limits of the search, those given, the reconstruction's,
         or the grid's for ``find_voids_box_from_divergence``; the tracers
-        outside them were skipped. None without limits."""
+        outside them were skipped, or wrapped into them in a periodic box.
+        None without limits."""
     @property
     def periodic(self) -> bool:
         """Whether the search ran in a periodic box, on ``limits`` (the
@@ -1156,8 +1171,9 @@ def find_voids_box(tracers: Union[ArrayLike, otswap.Result], displacement: Optio
         plus displacement crosses the faces of its start cell and of its
         end cell, the cell of its end wrapped into the box, so no valid
         displacement ends outside the grid. ``BasinCatalog.edge_flag`` and
-        ``contamination`` are 0. The tracers outside the box are skipped as
-        without ``periodic``.
+        ``contamination`` are 0. Nothing is skipped: a tracer outside the
+        box is wrapped into it, as otswap's periodic reconstruction wraps
+        it, its displacements unchanged (``Counts.tracers_wrapped``).
     config : Config, optional
         The parameters of the search.
     ids : array_like of int, shape (N,), optional
@@ -1243,7 +1259,9 @@ def find_voids_box_from_divergence(grid: DivergenceGrid, tracers: ArrayLike, *, 
 
     The tracers are read as with a reused grid: those outside the grid's
     box limits (``grid.limits``) are skipped, those inside but outside every
-    cell are excluded (``Result.outside_grid``). When the grid holds
+    cell are excluded (``Result.outside_grid``). In a periodic grid every
+    tracer is read: one outside the box is wrapped into it
+    (``Counts.tracers_wrapped``). When the grid holds
     ``n_tracers``, the tracers read in every cell must match it.
 
     Parameters

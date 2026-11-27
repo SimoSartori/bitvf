@@ -62,6 +62,9 @@ namespace {
     bitvf::internal::check_coordinates(randoms, "the random array", true, "runBox");
     bitvf::internal::check_ids(ids, tracers.size() / 3, "runBox", false);
     if (config.limits) bitvf::internal::check_limits(*config.limits, "the box limits");
+    if (config.periodic && !config.limits)
+      throw Error("a periodic box needs its limits; give them");
+    if (config.periodic) bitvf::internal::check_periodic_box(*config.limits, "the box limits");
     if (config.mps && (!std::isfinite(*config.mps) || *config.mps <= 0.))
       throw Error("the mean particle separation is " + std::to_string(*config.mps) +
                   " in coordinate units; it must be finite and positive");
@@ -109,15 +112,17 @@ namespace {
   /**
    *  @brief Draw the randoms of a run given none, as runBox describes.
    *  @param seed the seed of the draw, the reconstruction's plus the offset
+   *  @param periodic whether the box is periodic: every tracer then counts
+   *  as inside it
    *  @exception Error if no tracer lies inside the box, or if the randoms
    *  would not fit in a std::vector
    */
   std::vector<double> draw_randoms (const std::vector<double>& tracers, const otswap::BoxLimits& box,
-                                    const unsigned nRealizations, const unsigned seed)
+                                    const unsigned nRealizations, const unsigned seed, const bool periodic)
   {
     const std::size_t N = tracers.size() / 3;
-    std::size_t inside = 0;
-    for (std::size_t i = 0; i < N; ++i) {
+    std::size_t inside = periodic ? N : 0;
+    for (std::size_t i = 0; i < N && !periodic; ++i) {
       bool in = true;
       for (std::size_t k = 0; k < 3; ++k)
         in = in && tracers[3*i+k] >= box.lower[k] && tracers[3*i+k] <= box.upper[k];
@@ -214,7 +219,7 @@ namespace {
     if (randoms.empty()) {
       randomSeed = ot.seed + kRandomSeedOffset;
       report.lap();
-      drawn = draw_randoms(tracers, box, ot.nRealizations, *randomSeed);
+      drawn = draw_randoms(tracers, box, ot.nRealizations, *randomSeed, config.periodic);
       if (report.detailed()) {
         const std::size_t n = drawn.size() / 3;
         std::ostringstream out = internal::Report::line();
@@ -228,8 +233,8 @@ namespace {
 
     auto reconstruct = [&] (const std::vector<double>& t) {
       return internal::call_otswap([&] {
-        return config.mps ? otswap::reconstructBox(t, otRandoms, *config.mps, ot, box)
-                          : otswap::reconstructBox(t, otRandoms, ot, box);
+        return config.mps ? otswap::reconstructBox(t, otRandoms, *config.mps, ot, box, config.periodic)
+                          : otswap::reconstructBox(t, otRandoms, ot, box, config.periodic);
       });
     };
 
@@ -257,7 +262,7 @@ namespace {
 
       report.lap();
       std::vector<std::uint8_t> uncorrected(N, 0), outsideGrid(N, 0), firstOutsideBox(N, 0);
-      if (config.limits)
+      if (config.limits && !config.periodic)
         for (std::size_t i = 0; i < N; ++i)
           for (std::size_t k = 0; k < 3; ++k)
             if (!(tracers[3*i+k] >= box.lower[k] && tracers[3*i+k] <= box.upper[k])) {
@@ -272,7 +277,7 @@ namespace {
           uncorrected[i] = 1;
           ++nUncorrected;
         }
-        else if (internal::box_cell(grid, &real.cartesian[3*i]) < 0) {
+        else if (!config.periodic && internal::box_cell(grid, &real.cartesian[3*i]) < 0) {
           outsideGrid[i] = 1;
           ++nOutsideGrid;
         }
@@ -306,6 +311,7 @@ namespace {
       out.voids.randomSeed = randomSeed;
       map_back(out.voids, rows, N, ids, std::move(uncorrected), std::move(outsideGrid), firstOutsideBox, nUncorrected,
                nOutsideGrid);
+      out.voids.counts.tracersWrapped = first.selection.tracersWrapped;
 
       if (config.keepReconstructions) {
         out.reconstruction = std::move(second);

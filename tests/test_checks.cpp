@@ -96,7 +96,8 @@ namespace {
 
     internal::BoxSearch search () const
     {
-      return internal::check_box(tracers, displacement, valid, mps, config, limits, false, ids, grid);
+      std::vector<double> unwrapped;
+      return internal::check_box(tracers, displacement, valid, mps, config, limits, false, ids, grid, unwrapped);
     }
 
     otswap::Result reconstruction () const

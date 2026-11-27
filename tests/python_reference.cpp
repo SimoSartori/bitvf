@@ -313,6 +313,7 @@ namespace {
     scalar(p + "counts.tracers_used", (std::uint64_t)c.tracersUsed);
     scalar(p + "counts.tracers_uncorrected", (std::uint64_t)c.tracersUncorrected);
     scalar(p + "counts.tracers_outside_box", (std::uint64_t)c.tracersOutsideBox);
+    scalar(p + "counts.tracers_wrapped", (std::uint64_t)c.tracersWrapped);
     scalar(p + "counts.tracers_outside_grid", (std::uint64_t)c.tracersOutsideGrid);
     scalar(p + "counts.displacements", (std::uint64_t)c.displacements);
     scalar(p + "counts.tracers_outside_cut", (std::uint64_t)c.tracersOutsideCut);
@@ -443,6 +444,7 @@ namespace {
       c.ot.verbosity = verbosity();
       c.ot.log = &log;
       if (has("box")) c.limits = box_of("box");
+      c.periodic = has("periodic") && arg("periodic") == "1";
       if (has("run_mps")) c.mps = number("run_mps");
       c.voids = config(&log);
       c.keepReconstructions = has("keep_reconstructions");

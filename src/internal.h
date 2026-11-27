@@ -158,8 +158,9 @@ namespace bitvf {
       /// The identity of each tracer, as given; empty for none.
       const std::vector<std::int64_t>* ids = nullptr;
 
-      /// [tracer]: 0 for a tracer outside the box limits, or flagged in
-      /// otswap::Result::outsideBox; all 1 otherwise.
+      /// [tracer]: 0 for a tracer outside the box limits of a box that is
+      /// not periodic, or flagged in otswap::Result::outsideBox; all 1
+      /// otherwise.
       std::vector<std::uint8_t> inBox;
 
       /// [tracer]: 1 for a tracer inside the limits but outside every cell
@@ -196,7 +197,7 @@ namespace bitvf {
       std::size_t tracersMoved = 0;
 
       /// The counts known after the checks: tracers, tracersOutsideBox,
-      /// tracersOutsideGrid, displacements.
+      /// tracersWrapped, tracersOutsideGrid, displacements.
       Counts counts;
     };
 
@@ -209,6 +210,11 @@ namespace bitvf {
      *  configuration, the reused grid, the smoothing sigma in coordinate
      *  units, then the data.
      *
+     *  With periodic, every tracer is read: the tracers are copied into
+     *  wrapped, wrapped into the limits (wrap_into_box), and
+     *  BoxSearch::tracers refers to wrapped; counts.tracersWrapped counts
+     *  the tracers moved. wrapped is not touched otherwise.
+     *
      *  @exception Error on every case listed by findVoidsBox, except those
      *  found by building the grid and by the divergence.
      */
@@ -220,13 +226,15 @@ namespace bitvf {
                          const std::optional<otswap::BoxLimits>& limits,
                          bool periodic,
                          const std::vector<std::int64_t>& ids,
-                         const DivergenceGrid* grid);
+                         const DivergenceGrid* grid,
+                         std::vector<double>& wrapped);
 
     /**
      *  @brief Check the arguments of the otswap::Result overload of
      *  findVoidsBox and select what the search reads.
      *
-     *  The box is otswap::Result::box. The tracers flagged in
+     *  The box is otswap::Result::box. counts.tracersWrapped is the
+     *  reconstruction's otswap::SelectionCounts::tracersWrapped. The tracers flagged in
      *  otswap::Result::outsideBox are skipped unread. With a grid, its mps is the search's, and the
      *  reconstruction's is not read.
      *
@@ -252,8 +260,11 @@ namespace bitvf {
      *  configuration, the grid's defining fields and limits, its per-cell
      *  fields, the smoothing sigma in coordinate units, then the tracers
      *  read. The tracers outside grid.limits are skipped (inBox 0), those
-     *  inside but outside every cell flagged in outsideGrid. displacement
-     *  and valid are left null; nRealizations is the grid's.
+     *  inside but outside every cell flagged in outsideGrid. In a periodic
+     *  grid every tracer is read: the tracers are copied into wrapped,
+     *  wrapped into the grid's box (wrap_into_box), and BoxSearch::tracers
+     *  refers to wrapped; counts.tracersWrapped counts the tracers moved.
+     *  displacement and valid are left null; nRealizations is the grid's.
      *
      *  @exception Error on every case listed by findVoidsBoxFromDivergence
      *  but those of the tracer counts and of the watershed
@@ -261,7 +272,8 @@ namespace bitvf {
     BoxSearch check_box_from_divergence (const DivergenceGrid& grid,
                                          const std::vector<double>& tracers,
                                          const Config& config,
-                                         const std::vector<std::int64_t>& ids);
+                                         const std::vector<std::int64_t>& ids,
+                                         std::vector<double>& wrapped);
 
     /**
      *  @brief Check the arguments of findVoidsBoxFromField but the
@@ -386,6 +398,17 @@ namespace bitvf {
      *  none
      */
     void check_periodic_box (const otswap::BoxLimits& limits, const std::string& name, const std::string& fn = "");
+
+    /**
+     *  @brief Wrap points into a periodic box, in place, as otswap's
+     *  periodic reconstructBox wraps its tracers: a coordinate inside
+     *  [lower, upper] is kept; one outside is shifted by a whole number of
+     *  periods upper - lower, and a rounding past either bound is brought
+     *  back to it.
+     *  @param positions [point][xyz], finite
+     *  @return the points with at least one coordinate changed
+     */
+    std::size_t wrap_into_box (std::vector<double>& positions, const otswap::BoxLimits& box);
 
     /**
      *  @brief Build the box grid of a search.

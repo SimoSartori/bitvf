@@ -101,6 +101,15 @@ namespace bitvf {
     /// face is inside.
     std::optional<otswap::BoxLimits> limits;
 
+    /// Whether the box is periodic, for a whole simulation box with
+    /// periodic boundary conditions: given to otswap::reconstructBox on
+    /// both reconstructions, and so to every search (findVoidsBox with
+    /// periodic). It requires limits, each side an integer multiple of the
+    /// shortest within a relative 1e-12, as otswap requires. Nothing is
+    /// then left out: the tracers and the randoms given outside the limits
+    /// are wrapped into them by otswap.
+    bool periodic = false;
+
     /// The mean particle separation, in coordinate units, given to both
     /// reconstructions. Empty: otswap computes it on each from the volume
     /// of the box and the tracers inside it (otswap::Result::mps).
@@ -251,10 +260,10 @@ namespace bitvf {
    *  2. Fixes the box: config.limits, or the bounding box of the tracers,
    *     or of the tracers and the randoms when randoms are given.
    *  3. Without randoms, draws config.ot.nRealizations * N of them,
-   *     uniformly in the box, N the tracers inside it (Result::randomSeed
-   *     describes the draw).
+   *     uniformly in the box, N the tracers inside it, or every tracer in a
+   *     periodic box (Result::randomSeed describes the draw).
    *  4. Reconstructs with otswap::reconstructBox: the randoms, the box as
-   *     limits, config.mps when given.
+   *     limits, config.periodic, config.mps when given.
    *  5. Searches with findVoidsBox on that reconstruction. The search reads
    *     otswap::Result::mps, so the reconstruction and the search use one
    *     mean particle separation.
@@ -372,8 +381,16 @@ namespace bitvf {
    *  counts the input rows: tracers N; tracersUncorrected and
    *  tracersOutsideGrid the rows flagged; tracersOutsideBox the rows outside
    *  the limits in the first reconstruction plus those the second search
-   *  found outside among the selected tracers; tracersUsed and displacements
-   *  as the second search counted them among the selected tracers.
+   *  found outside among the selected tracers; tracersWrapped the rows the
+   *  first reconstruction wrapped into a periodic box; tracersUsed and
+   *  displacements as the second search counted them among the selected
+   *  tracers.
+   *
+   *  In a periodic box (BoxConfig::periodic) the first reconstruction
+   *  wraps every tracer into the box, otswap::realSpaceBox wraps the
+   *  corrected coordinate, and the grid covers the box exactly: no tracer
+   *  is outside the box or the grid, and only the uncorrected ones are
+   *  excluded.
    *
    *  @par Reports
    *  As the overload above, the correction at
