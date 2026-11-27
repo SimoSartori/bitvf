@@ -83,7 +83,7 @@ int main (int argc, char** argv)
   }
   const std::string data = argv[1];
   g_out = argv[2];
-  for (const char* kind : {"pipeline", "rsd", "complete", "mean", "meanmulti", "meanold", "divergence", "field",
+  for (const char* kind : {"pipeline", "rsd", "periodic", "complete", "mean", "meanmulti", "meanold", "divergence", "field",
                            "lcpipeline", "lcrsd", "lccomplete", "lcmean", "lcexternal", "lccart", "lccartmean"})
     std::filesystem::create_directories(g_out + "/" + kind);
 
@@ -132,6 +132,37 @@ int main (int argc, char** argv)
       otswap::io::writeRealSpaceCatalog(path("rsd", "reconstructed_catalogue_", "dat"), *r.realSpace);
       write_search("rsd", *r.zspaceVoids, "dat", true);
       write_search("rsd", r.voids, "dat");
+    }
+
+    // periodic.ini: rsd.ini's run in the periodic box [10, 110]^3, which
+    // wraps the tracers below 10; verbosity silent.
+    {
+      bitvf::BoxConfig c;
+      c.ot.nRealizations = 2;
+      c.ot.seed = 9;
+      c.ot.verbosity = otswap::Verbosity::Silent;
+      c.voids = search_config();
+      c.keepReconstructions = true;
+      otswap::BoxLimits box;
+      box.lower = {10., 10., 10.};
+      box.upper = {110., 110., 110.};
+      c.limits = box;
+      c.periodic = true;
+      bitvf::BoxRsd rsd;
+      rsd.axis = 2;
+      rsd.redshift = 0.5;
+      rsd.bias = 1.5;
+      rsd.sigma = 5.;
+      rsd.zspaceVoids = true;
+      rsd.correction.verbosity = otswap::Verbosity::Silent;
+      c.rsd = rsd;
+      const otswap::DistanceTable distances(0.3, 0.7);
+      const bitvf::BitVFResult r = bitvf::runBox(table.values, {}, distances, c);
+      otswap::io::writeDisplacementMean(path("periodic", "displacement_mean_zspace_", "dat"), *r.zspaceReconstruction);
+      otswap::io::writeDisplacementMean(path("periodic", "displacement_mean_", "dat"), *r.reconstruction);
+      otswap::io::writeRealSpaceCatalog(path("periodic", "reconstructed_catalogue_", "dat"), *r.realSpace);
+      write_search("periodic", *r.zspaceVoids, "dat", true);
+      write_search("periodic", r.voids, "dat");
     }
 
     // complete.ini: pipeline's complete file on pipeline's grid, sigma 0.5,

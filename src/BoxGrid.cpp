@@ -152,6 +152,28 @@ bitvf::DivergenceGrid bitvf::internal::box_grid (const BoxSearch& search, const 
 // ============================================================================
 
 
+std::size_t bitvf::internal::wrap_into_box (std::vector<double>& positions, const otswap::BoxLimits& box)
+{
+  std::size_t wrapped = 0;
+  for (std::size_t i = 0; i < positions.size() / 3; ++i) {
+    bool changed = false;
+    for (std::size_t k = 0; k < 3; ++k) {
+      double& x = positions[3*i+k];
+      if (x >= box.lower[k] && x <= box.upper[k]) continue;
+      const double period = box.upper[k] - box.lower[k];
+      const double w = x - period * std::floor((x - box.lower[k]) / period);
+      x = w < box.lower[k] ? box.lower[k] : w > box.upper[k] ? box.upper[k] : w;
+      changed = true;
+    }
+    if (changed) ++wrapped;
+  }
+  return wrapped;
+}
+
+
+// ============================================================================
+
+
 std::int64_t bitvf::internal::box_periodic_index (const DivergenceGrid& grid, const std::size_t k, const double x)
 {
   return (std::int64_t)std::floor((x - grid.lower[k]) * (1. / grid.cellSize));

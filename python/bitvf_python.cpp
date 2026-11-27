@@ -1094,11 +1094,12 @@ NB_MODULE(_bitvf, m)
 
   nb::class_<bitvf::BoxConfig>(m, "BoxConfig", "The parameters of run_box.")
     .def("__init__",
-        [to_rsd] (bitvf::BoxConfig* self, nb::handle ot, nb::handle limits, nb::handle mps, nb::handle rsd,
-                  nb::handle voids, nb::handle keepReconstructions) {
+        [to_rsd] (bitvf::BoxConfig* self, nb::handle ot, nb::handle limits, nb::handle periodic, nb::handle mps,
+                  nb::handle rsd, nb::handle voids, nb::handle keepReconstructions) {
           bitvf::BoxConfig c;
           c.ot = instance<otswap::Config>(ot, "ot", "an otswap.Config");
           c.limits = to_box(limits, "limits");
+          c.periodic = to_bool(periodic, "periodic");
           c.mps = to_optional_double(mps, "mps");
           c.rsd = to_rsd(rsd);
           c.voids = instance<bitvf::Config>(voids, "voids", "a bitvf.Config");
@@ -1106,7 +1107,8 @@ NB_MODULE(_bitvf, m)
           new (self) bitvf::BoxConfig(c);
         },
         nb::kw_only(), "ot"_a.none() = otswap::Config(), "limits"_a.none() = nb::none(),
-        "mps"_a.none() = nb::none(), "rsd"_a.none() = nb::none(), "voids"_a.none() = bitvf::Config(),
+        "periodic"_a.none() = false, "mps"_a.none() = nb::none(), "rsd"_a.none() = nb::none(),
+        "voids"_a.none() = bitvf::Config(),
         "keep_reconstructions"_a.none() = false,
         "Every field a keyword, with the defaults.")
     .def_prop_rw("ot",
@@ -1121,6 +1123,11 @@ NB_MODULE(_bitvf, m)
         nb::for_setter(nb::arg("value").none()),
         "The box of the run, an otswap.BoxLimits (a pair of corners is accepted), or None for the "
         "bounding box of the tracers, and of the randoms when given.")
+    .def_prop_rw("periodic",
+        [] (const bitvf::BoxConfig& c) { return c.periodic; },
+        [] (bitvf::BoxConfig& c, nb::handle v) { c.periodic = to_bool(v, "periodic"); },
+        nb::for_setter(nb::arg("value").none()),
+        "Whether the box is periodic, given to both reconstructions and every search; it requires limits.")
     .def_prop_rw("mps",
         [] (const bitvf::BoxConfig& c) -> nb::object {
           if (!c.mps) return nb::none();
@@ -1147,7 +1154,7 @@ NB_MODULE(_bitvf, m)
         "Keep the otswap results and the corrected catalogue in BitVFResult.")
     .def("__repr__", [] (const bitvf::BoxConfig& c) {
         const std::string text = "BoxConfig(ot=" + repr_of(nb::cast(c.ot)) + ", limits=" +
-          repr_of(box_or_none(c.limits)) + ", mps=" + optional_repr(c.mps).c_str() + ", rsd=" +
+          repr_of(box_or_none(c.limits)) + ", periodic=" + (c.periodic ? "True" : "False") + ", mps=" + optional_repr(c.mps).c_str() + ", rsd=" +
           (c.rsd ? rsd_repr(*c.rsd) : std::string("None")) + ", voids=" + config_repr(c.voids) +
           ", keep_reconstructions=" + (c.keepReconstructions ? "True" : "False") + ")";
         return nb::str(text.c_str());
@@ -1156,7 +1163,7 @@ NB_MODULE(_bitvf, m)
         if (!nb::isinstance<bitvf::BoxConfig>(other)) return not_implemented();
         const bitvf::BoxConfig& b = nb::cast<const bitvf::BoxConfig&>(other);
         const bool rsd = (!a.rsd && !b.rsd) || (a.rsd && b.rsd && same_rsd(*a.rsd, *b.rsd));
-        return nb::bool_(same_otswap(a.ot, b.ot) && same_box(a.limits, b.limits) && a.mps == b.mps && rsd &&
+        return nb::bool_(same_otswap(a.ot, b.ot) && same_box(a.limits, b.limits) && a.periodic == b.periodic && a.mps == b.mps && rsd &&
                          same_config(a.voids, b.voids) && a.keepReconstructions == b.keepReconstructions);
       }, "other"_a.none())
     .attr("__hash__") = nb::none();
@@ -1468,6 +1475,8 @@ NB_MODULE(_bitvf, m)
     .def_ro("tracers_used", &bitvf::Counts::tracersUsed)
     .def_ro("tracers_uncorrected", &bitvf::Counts::tracersUncorrected)
     .def_ro("tracers_outside_box", &bitvf::Counts::tracersOutsideBox)
+    .def_ro("tracers_wrapped", &bitvf::Counts::tracersWrapped,
+            "Periodic box: tracers outside the limits, wrapped into them and read. 0 elsewhere.")
     .def_ro("tracers_outside_grid", &bitvf::Counts::tracersOutsideGrid)
     .def_ro("tracers_outside_cut", &bitvf::Counts::tracersOutsideCut)
     .def_ro("tracers_outside_mask", &bitvf::Counts::tracersOutsideMask,

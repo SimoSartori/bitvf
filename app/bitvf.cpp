@@ -130,6 +130,7 @@ namespace {
     {"max_unobserved_pixels_crossed", kNever,                                  {Pipeline, Needs::RejectCrossings}},
     {"box_min",                       {Pipeline, Needs::Nothing},              kNever},
     {"box_max",                       {Pipeline, Needs::Nothing},              kNever},
+    {"periodic",                      {Pipeline, Needs::Nothing},              kNever},
     {"mps",                           {Pipeline, Needs::Nothing},              kNever},
     {"sigma",                         {Any, Needs::Nothing},                   {Any, Needs::Nothing}},
     {"sigma_unit",                    {Any, Needs::Nothing},                   {Any, Needs::Nothing}},
@@ -378,6 +379,9 @@ namespace {
         }
         c.limits = limits;
       }
+      c.periodic = f.get<bool>("periodic", c.periodic);
+      if (c.periodic && !c.limits)
+        p.fail("periodic", "a periodic box needs its limits; give box_min and box_max");
       c.mps = p.optional<double>("mps");
       if (c.mps) p.require("mps", *c.mps > 0., "positive");
     }

@@ -23,8 +23,9 @@
  *
  *  @brief The search in a periodic box: its grid, the invariance of the
  *  basins under a circular shift of the box, the agreement of the array
- *  and reconstruction overloads, the absence of edges, its files, the
- *  reuse of its grid and its errors.
+ *  and reconstruction overloads, the absence of edges, the tracers
+ *  wrapped into the box, its files, the reuse of its grid, the pipeline
+ *  and its errors.
  */
 
 #include <cmath>
@@ -42,6 +43,7 @@
 
 #include "otswap/OT.h"
 #include "otswap/io.h"
+#include "bitvf/BitVF.h"
 #include "bitvf/io.h"
 
 #include "check.h"
@@ -134,6 +136,41 @@ namespace {
     if (r.assignment) fnv_vector(h, r.assignment->distance);
     fnv(h, &r.mps, sizeof(r.mps));
     return h;
+  }
+
+  /// The tracers of the reconstruction, some moved by whole periods out
+  /// of the box; nMoved counts them.
+  std::vector<double> moved_out (std::size_t& nMoved)
+  {
+    std::vector<double> t = reconstruction().tracers;
+    nMoved = 0;
+    for (std::size_t i = 0; i < kTracers; ++i) {
+      if (i % 7 == 0) t[3*i] += kSide;
+      if (i % 11 == 0) t[3*i+2] -= 2 * kSide;
+      nMoved += i % 7 == 0 || i % 11 == 0;
+    }
+    return t;
+  }
+
+  /// A periodic runBox on the cube, with the correction along z.
+  BoxConfig run_config ()
+  {
+    BoxConfig c;
+    c.ot.nRealizations = 2;
+    c.ot.seed = 7;
+    c.ot.verbosity = otswap::Verbosity::Silent;
+    c.limits = cube(kSide);
+    c.periodic = true;
+    c.voids = search_config();
+    BoxRsd rsd;
+    rsd.axis = 2;
+    rsd.redshift = 0.5;
+    rsd.bias = 1.5;
+    rsd.sigma = 4.;
+    rsd.zspaceVoids = true;
+    rsd.correction.verbosity = otswap::Verbosity::Silent;
+    c.rsd = rsd;
+    return c;
   }
 
   std::string temporary (const std::string& name)
@@ -318,6 +355,62 @@ int main ()
     check(false, std::string("the files throw: ") + e.what());
   }
 
+  // Tracers outside a periodic box are wrapped into it, read and counted, as otswap wraps them; the result is that of the wrapped tracers.
+  group("tracers outside a periodic box are wrapped into it, read and counted");
+  {
+    std::size_t nMoved = 0;
+    const std::vector<double> outside = moved_out(nMoved);
+    const Result r = from_arrays(outside, search_config());
+    check(base.counts.tracersWrapped == 0 && r.counts.tracersWrapped == nMoved && nMoved > 0,
+          "the arrays overload counts the tracers wrapped");
+    check(r.counts.tracersOutsideBox == 0 && result_hash(r) == result_hash(base),
+          "none is skipped, and the result is that of the wrapped tracers, bit for bit");
+    bool allIn = true;
+    for (const std::uint8_t b : r.assignment->inBox) allIn = allIn && b == 1;
+    check(allIn, "every tracer is in the box");
+    const Result d = findVoidsBoxFromDivergence(*base.divergence, outside, search_config());
+    check(d.counts.tracersWrapped == nMoved && d.counts.tracersOutsideBox == 0 &&
+          d.voids.centre == base.voids.centre && d.assignment->distance == base.assignment->distance,
+          "findVoidsBoxFromDivergence wraps and counts them too");
+    otswap::Config ot = reconstruction().config;
+    const otswap::Result again = otswap::reconstructBox(outside, {}, kMps, ot, cube(kSide), true);
+    const Result fromRec = findVoidsBox(again, search_config());
+    check(fromRec.counts.tracersWrapped == again.selection.tracersWrapped && fromRec.counts.tracersWrapped == nMoved,
+          "the reconstruction overload reports otswap's count");
+  }
+
+  // runBox with periodic: every tracer is read, no tracer leaves the box or the grid, and the run is reproducible.
+  group("runBox in a periodic box, with the correction");
+  try {
+    std::size_t nMoved = 0;
+    const std::vector<double> outside = moved_out(nMoved);
+    const otswap::DistanceTable distances(0.3, 0.7);
+    const BitVFResult run = runBox(outside, {}, distances, run_config());
+    check(run.voids.periodic && run.zspaceVoids->periodic && run.voids.divergence->periodic,
+          "both passes search a periodic box");
+    check(run.voids.counts.tracersWrapped == nMoved && run.zspaceVoids->counts.tracersWrapped == nMoved,
+          "both passes count the input rows wrapped");
+    check(run.voids.counts.tracersOutsideBox == 0 && run.voids.counts.tracersOutsideGrid == 0,
+          "no tracer is outside the box or the grid");
+    BoxConfig plain = run_config();
+    plain.rsd.reset();
+    const BitVFResult one = runBox(outside, {}, plain);
+    const BitVFResult wrapped = runBox(reconstruction().tracers, {}, plain);
+    check(one.voids.counts.tracersWrapped == nMoved && result_hash(one.voids) == result_hash(wrapped.voids),
+          "without correction, the run equals that of the wrapped tracers, bit for bit");
+#ifdef _OPENMP
+    const int threads = omp_get_max_threads();
+    omp_set_num_threads(1);
+    const std::uint64_t single = result_hash(runBox(outside, {}, distances, run_config()).voids);
+    omp_set_num_threads(threads);
+    check(single == result_hash(run.voids), "1 thread and the default give the same run");
+#endif
+    check(result_hash(run.voids) == 0x30eae5b1a8ecc489ull, "recorded hash of the periodic run with correction");
+  }
+  catch (const std::exception& e) {
+    check(false, std::string("runBox throws: ") + e.what());
+  }
+
   // A grid is reused only by a search of the same periodicity and on its own box; a periodic search needs valid limits.
   group("errors: limits, sides, periodicity of a reused grid, box of a periodic grid, long displacements");
   {
@@ -349,6 +442,15 @@ int main ()
     broken.nCells = 16 * 15 * 16;
     throws_naming([&] { from_arrays(rec.tracers, c, &broken); }, "do not span the box side",
                   "a periodic grid whose cells do not span its box");
+    BoxConfig noLimits = run_config();
+    noLimits.rsd.reset();
+    noLimits.limits.reset();
+    throws_naming([&] { runBox(rec.tracers, {}, noLimits); }, "a periodic box needs its limits; give them",
+                  "runBox periodic without limits");
+    BoxConfig unevenRun = noLimits;
+    unevenRun.limits = uneven;
+    throws_naming([&] { runBox(rec.tracers, {}, unevenRun); }, "is not an integer multiple of the shortest",
+                  "runBox periodic with sides not multiples of the shortest");
   }
 
   return report("test_box_periodic");

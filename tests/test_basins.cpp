@@ -344,8 +344,9 @@ namespace {
     /// against a direct count over every tracer read.
     std::uint64_t hash (const double cellSizeMps, const bool countSpheres, bool& agrees) const
     {
+      std::vector<double> unwrapped;
       const internal::BoxSearch s = internal::check_box(tracers, displacement, valid, 4., config,
-                                                        limits, false, ids, nullptr);
+                                                        limits, false, ids, nullptr, unwrapped);
       Hand h;
       h.grid = internal::box_grid(s, cellSizeMps);
       const internal::BoxDivergence div = internal::box_divergence(s, h.grid);
@@ -629,8 +630,9 @@ int main ()
                        const std::size_t expected, const std::string& what) {
       std::vector<double> displacement(tracers.size(), 0.);
       for (std::size_t i = 0; i < tracers.size(); i += 3) displacement[i] = 0.01;
+      std::vector<double> unwrapped;
       const internal::BoxSearch s = internal::check_box(tracers, displacement, allValid, m, config, limits,
-                                                        false, noIds, reused);
+                                                        false, noIds, reused, unwrapped);
       Hand h;
       h.grid = reused ? *reused : internal::box_grid(s, 1.);
       const internal::BoxDivergence div = internal::box_divergence(s, h.grid);
@@ -679,9 +681,10 @@ int main ()
     add(95., 41.5, 41.5);
     add(81.5, 41.5, 41.5);
     lattice(10, 81.5, 41.5, 41.5);
+    std::vector<double> unwrapped;
     const DivergenceGrid built = internal::box_grid(
       internal::check_box(tracers, std::vector<double>(tracers.size(), 0.01), allValid, m, config, limits,
-                          false, noIds, nullptr), 1.);
+                          false, noIds, nullptr, unwrapped), 1.);
     check(built.lower[0] == -3.5 && built.cellSize == 10. && built.nCellsAxis[0] == 10,
           "the grid of the sphere tests: lower -3.5, 10 cells of 10");
     const Catalogues cat = sphere(tracers, limits, nullptr, {8, 4, 4}, 3,

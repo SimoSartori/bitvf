@@ -58,6 +58,16 @@
   `readDivergence` reads it. Python: `periodic` argument of
   `find_voids_box` and `box_grid`; `box_grid`'s error now names the
   arguments given with a reconstruction.
+- Periodic boxes wrap the tracers outside the limits into them, as otswap
+  does, instead of skipping them (`findVoidsBox`,
+  `findVoidsBoxFromDivergence` on a periodic grid); new
+  `Counts::tracersWrapped` (Python `tracers_wrapped`), from otswap's count
+  for a reconstruction; the report's box line reads "wrapped <w> of <N>
+  tracers into the periodic box …".
+- `BoxConfig::periodic` (Python `BoxConfig.periodic`): `runBox` in a
+  periodic box, limits required; with the correction the second pass
+  reuses the first grid and no tracer leaves it. Executable: key
+  `periodic` for a box pipeline, with `box_min` and `box_max`.
 
 ## 0.1.0 — 2026-11-23
 

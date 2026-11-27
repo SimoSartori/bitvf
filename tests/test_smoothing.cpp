@@ -307,8 +307,9 @@ namespace {
     /// cellSizeMps, sigma 1 mps; the search's sigmaLength in sigmaLength.
     std::uint64_t hash (const double cellSizeMps, double& sigmaLength) const
     {
+      std::vector<double> unwrapped;
       const internal::BoxSearch s = internal::check_box(tracers, displacement, valid, 4., config,
-                                                        limits, false, ids, nullptr);
+                                                        limits, false, ids, nullptr, unwrapped);
       DivergenceGrid g = internal::box_grid(s, cellSizeMps);
       internal::box_divergence(s, g);
       internal::box_smooth(g, s.sigmaLength, threshold(g));

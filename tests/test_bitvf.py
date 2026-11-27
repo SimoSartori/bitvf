@@ -182,7 +182,7 @@ def assert_same_result(r, out, prefix=""):
     assert same_double(cell, values[p + "cell_size"]) if cell is not None else np.isnan(values[p + "cell_size"])
     assert (r.limits is not None) == bool(values[p + "has_limits"])
     assert r.periodic == bool(values[p + "periodic"])
-    for name in ("tracers", "tracers_used", "tracers_uncorrected", "tracers_outside_box",
+    for name in ("tracers", "tracers_used", "tracers_uncorrected", "tracers_outside_box", "tracers_wrapped",
                  "tracers_outside_grid", "displacements"):
         assert getattr(r.counts, name) == values[f"{p}counts.{name}"], name
     for kind in ("voids", "overdense"):
@@ -457,6 +457,34 @@ def test_run_box_with_correction(tmp_path, capsys, verbosity):
     assert isinstance(r.zspace_reconstruction, otswap.Result)
     assert r.voids.uncorrected.dtype == np.bool_ and r.voids.uncorrected.shape == (1200,)
     assert r.voids.random_seed is None
+
+
+@needs_cpp
+def test_run_box_periodic_with_correction(tmp_path, capsys):
+    tracers, _, _, _, _ = translated()
+    tracers = tracers[:1200].copy()
+    tracers[::7, 0] += 100.0
+    tracers[::11, 2] -= 200.0
+    wrapped = np.count_nonzero((np.arange(1200) % 7 == 0) | (np.arange(1200) % 11 == 0))
+    table = otswap.DistanceTable.flat(0.31, 0.68, z_max=2.0, n_samples=20000)
+    rsd = bitvf.BoxRsd(axis=2, redshift=0.5, bias=1.5, sigma=8.0, zspace_voids=True,
+                       correction=otswap.CorrectionConfig(verbosity="normal"))
+    config = bitvf.BoxConfig(ot=otswap.Config(n_realizations=2, seed=17, verbosity="normal"),
+                             limits=((0.0, 0.0, 0.0), (100.0, 100.0, 100.0)), periodic=True, rsd=rsd,
+                             voids=kept("normal"))
+    assert config.periodic and "periodic=True" in repr(config) and config != bitvf.BoxConfig(limits=config.limits)
+    r = bitvf.run_box(tracers, config=config, distances=table)
+    printed = capsys.readouterr().out
+    out = run_cpp(tmp_path, "run", {"tracers": tracers, "box": np.array([0.0, 0.0, 0.0, 100.0, 100.0, 100.0])},
+                  n_realizations=2, seed=17, periodic=1, axis=2, redshift=0.5, bias=1.5, rsd_sigma=8.0, zspace=1,
+                  omega_m=0.31, h=0.68, z_max=2.0, **config_params(config.voids))
+    assert_same_result(r.voids, out, "voids")
+    assert_same_result(r.zspace_voids, out, "zspace")
+    assert_same_report(printed, out)
+    assert r.voids.periodic and r.zspace_voids.periodic
+    assert r.voids.counts.tracers_wrapped == wrapped == r.zspace_voids.counts.tracers_wrapped
+    assert r.voids.counts.tracers_outside_box == 0 and r.voids.counts.tracers_outside_grid == 0
+    assert r.voids.assignment.in_box.all()
 
 
 # --------------------------------------------------------------------------

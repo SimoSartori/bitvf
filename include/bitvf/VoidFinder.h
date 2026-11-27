@@ -241,6 +241,7 @@ namespace bitvf {
     /// - Normal: the selection, then one line per call with its time:
     ///
     ///       bitvf: kept <k> of <N> tracers: <b> outside the box [<x0>, <x1>] x [<y0>, <y1>] x [<z0>, <z1>]
+    ///       bitvf: wrapped <w> of <N> tracers into the periodic box [<x0>, <x1>] x [<y0>, <y1>] x [<z0>, <z1>]
     ///       bitvf: kept <k'> of <k> tracers: <g> outside the reused grid
     ///       bitvf: moved <m> tracer(s) onto the box edge
     ///       bitvf: findVoidsBox: <V> voids and <O> overdense basins from <N> tracers in <T> s; <W> without a valid displacement
@@ -249,7 +250,8 @@ namespace bitvf {
     ///
     ///   The box line is written when the search has box limits: those
     ///   given, the reconstruction's (otswap::SelectionCounts::boxLimits)
-    ///   or the grid's (DivergenceGrid::limits); the grid line whenever a
+    ///   or the grid's (DivergenceGrid::limits); in a periodic box the
+    ///   wrapped line takes its place (Counts::tracersWrapped); the grid line whenever a
     ///   grid is reused, even with no tracer outside it, and by
     ///   findVoidsBoxFromDivergence, as "outside the divergence grid". The
     ///   moved line is written by the overload on a reconstruction without
@@ -529,7 +531,8 @@ namespace bitvf {
     bool periodic = false;
 
     /// Box: the box limits of the search that filled the grid; the tracers
-    /// outside them were skipped. Empty without limits and in a lightcone.
+    /// outside them were skipped, or wrapped into them in a periodic box.
+    /// Empty without limits and in a lightcone.
     /// Not part of the cells: a search reusing the grid does not read it,
     /// its own limits apply.
     std::optional<otswap::BoxLimits> limits;
@@ -700,7 +703,8 @@ namespace bitvf {
     std::vector<std::uint8_t> inCut;
 
     /// Box: 0 when the tracer lies outside the box limits, and so was
-    /// skipped; all 1 without limits.
+    /// skipped; all 1 without limits and in a periodic box, where a tracer
+    /// outside the limits is wrapped into them.
     std::vector<std::uint8_t> inBox;
 
     /// 1 when at least one valid displacement of the tracer entered the
@@ -721,7 +725,15 @@ namespace bitvf {
     std::size_t tracersUncorrected = 0;
 
     /// Box with limits: outside them, and skipped (TracerAssignment::inBox).
+    /// 0 in a periodic box.
     std::size_t tracersOutsideBox = 0;
+
+    /// Periodic box: outside the limits, and wrapped into them by a whole
+    /// number of periods per axis, then read as the others (their
+    /// displacements unchanged). From a reconstruction, the count of
+    /// otswap::SelectionCounts::tracersWrapped. 0 in a box that is not
+    /// periodic and in a lightcone.
+    std::size_t tracersWrapped = 0;
 
     /// Reused grid: outside it, and excluded (Result::outsideGrid). In the
     /// real-space pass of a pipeline: corrected and, in a lightcone, inside
@@ -870,7 +882,8 @@ namespace bitvf {
 
     /// Box: the box limits of the search, the limits given or
     /// otswap::SelectionCounts::boxLimits; the tracers outside them were
-    /// skipped. Empty without limits and in a lightcone.
+    /// skipped, or wrapped into them in a periodic box. Empty without
+    /// limits and in a lightcone.
     std::optional<otswap::BoxLimits> limits;
 
     /// Box: whether the search ran in a periodic box, then on limits (the
@@ -970,8 +983,11 @@ namespace bitvf {
    *  plus displacement crosses the faces of its start cell and of its end
    *  cell, the cell of its end wrapped into the box, so that no valid
    *  displacement ends outside the grid. A basin never touches a boundary
-   *  (BasinCatalog::edgeFlag and contamination are 0). The tracers
-   *  outside the limits are skipped as without periodic.
+   *  (BasinCatalog::edgeFlag and contamination are 0). Nothing is
+   *  skipped: a tracer outside the limits is wrapped into them, as otswap's
+   *  periodic reconstructBox wraps it, by a whole number of periods per
+   *  axis, its displacements unchanged, and counted in
+   *  Counts::tracersWrapped.
    *
    *  @param ids the identity of each tracer, copied into Result::ids: one
    *  per tracer, no value twice; or empty.
@@ -1126,7 +1142,9 @@ namespace bitvf {
    *  box limits (DivergenceGrid::limits) are skipped
    *  (TracerAssignment::inBox, Counts::tracersOutsideBox), those inside
    *  but outside every cell are excluded (Result::outsideGrid,
-   *  Counts::tracersOutsideGrid). The tracers read in each cell are
+   *  Counts::tracersOutsideGrid). In a periodic grid every tracer is read:
+   *  one outside the box is wrapped into it, as findVoidsBox with periodic
+   *  does, and counted in Counts::tracersWrapped. The tracers read in each cell are
    *  counted; when the grid holds nTracers, every cell's count must equal
    *  it, or the tracers are not those of the field.
    *
