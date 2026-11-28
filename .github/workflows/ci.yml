@@ -116,11 +116,28 @@ jobs:
           "$RUNNER_TEMP/venv/bin/python" -m pytest "$GITHUB_WORKSPACE/tests"
           -p no:cacheprovider -rs
 
-      # With a fixed seed the Python examples write the files of the C++
-      # ones, which the C++ tests above wrote to the build directory.
-      - name: Run the periodic box and Cartesian lightcone examples in Python and compare
+      # Every example is built from its own folder against the installed
+      # library and run, and must write the files of the in-tree build above.
+      # field reads the divergence file of full_recons_box, so it follows it.
+      - name: Build the examples against the installed library and compare
         run: |
-          for d in periodic_box lightcone_cartesian; do
+          cmake --install build --prefix "$RUNNER_TEMP/prefix"
+          for d in box full_recons_box field lightcone full_recons_lightcone periodic_box lightcone_cartesian; do
+            cmake -S "examples/$d" -B "$RUNNER_TEMP/examples/$d" -DCMAKE_PREFIX_PATH="$RUNNER_TEMP/prefix" \
+                  -DCMAKE_COMPILE_WARNING_AS_ERROR=ON
+            cmake --build "$RUNNER_TEMP/examples/$d"
+            "$RUNNER_TEMP/examples/$d/$d"
+            diff -r "build/examples/$d" "examples/$d/output"
+          done
+
+      # With a fixed seed the Python examples write the files of the C++
+      # ones, which the C++ tests above wrote to the build directory. Their
+      # output folders are emptied first, so that a file left by the step
+      # above cannot stand in for a missing one.
+      - name: Run the examples in Python and compare
+        run: |
+          for d in box full_recons_box field lightcone full_recons_lightcone periodic_box lightcone_cartesian; do
+            rm -rf "examples/$d/output"
             "$RUNNER_TEMP/venv/bin/python" "examples/$d/$d.py"
             diff -r "build/examples/$d" "examples/$d/output"
           done
