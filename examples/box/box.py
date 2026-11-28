@@ -13,8 +13,9 @@ local minima. Basins whose minimum is below 0, where the reconstructed flow
 diverges, are the voids; the others are the overdense basins.
 
 The two steps are separate calls, so the reconstruction can be kept, written,
-or searched several times with different parameters. The run_box pipeline of
-the full_recons_box example does both in one call.
+or searched several times with different parameters. Here it is written to a
+file and read back, as when it was made in another run. The run_box pipeline
+of the full_recons_box example does both in one call.
 
 The box is not periodic: nothing flows through its faces, and the basins that
 touch them are flagged (edge_flag), so that they can be left out of an
@@ -69,14 +70,29 @@ def main():
     # that the run can be repeated. Without randoms, otswap draws 8 per halo,
     # uniformly in the box
     ot_config = otswap.Config(n_realizations=8, convergence=1e-2, seed=12345, verbosity="normal")
-    reconstruction = otswap.reconstruct_box(tracers, box=box, config=ot_config)
+    computed = otswap.reconstruct_box(tracers, box=box, config=ot_config)
+
+    # ------------------------------------------------------------
+    # ------------ Write the reconstruction and read it back -----
+    # ------------------------------------------------------------
+
+    # otswap writes the displacement of each tracer in each realization, with
+    # the tracers, the box and the mean particle separation, and reads them
+    # back. The file is the input of any later search, here and in the
+    # executable (displacement_file). A box has no angles; angle_unit, which
+    # the reader requires, only matters to a lightcone
+    displacement_file = output / "displacement_box.dat"
+    otswap.io.write_displacement_complete(displacement_file, computed)
+    reconstruction = otswap.io.read_displacement_complete(displacement_file, angle_unit="deg")
+
+    print("Written: output/displacement_box.dat")
 
     # ---------------------------------------------
     # ------------ Find the voids -----------------
     # ---------------------------------------------
 
-    # The search reads everything it needs from the reconstruction: the
-    # tracers, their displacements in each realization, the mean particle
+    # The search reads everything it needs from the reconstruction read back:
+    # the tracers, their displacements in each realization, the mean particle
     # separation (mps) and the box.
     #
     # The two parameters that change the result:

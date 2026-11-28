@@ -334,17 +334,20 @@ if (BITVF_BUILD_TESTS)
     # of the example, byte for byte. The field run reads the divergence file of
     # the box run, and the last Cartesian run the mean displacements of the one
     # before.
-    set(bitvf_example_runs box lightcone lightcone_search field periodic_box_real_space periodic_box
+    set(bitvf_example_runs box box_search lightcone lightcone_search field periodic_box_real_space periodic_box
         lightcone_cartesian lightcone_cartesian_no_table lightcone_cartesian_displacements)
     set(bitvf_example_files_box voids_box.dat voids_zspace_box.dat divergence_box.dat divergence_zspace_box.dat)
     set(bitvf_example_files_lightcone
         voids_lightcone.dat voids_zspace_lightcone.dat divergence_lightcone.dat divergence_lightcone.mps.dat
         divergence_zspace_lightcone.dat divergence_zspace_lightcone.mps.dat)
+    set(bitvf_example_files_box_search voids_box.dat overdense_basins_box.dat galaxies_box.dat)
     set(bitvf_example_files_lightcone_search voids_lightcone.dat overdense_basins_lightcone.dat galaxies_lightcone.dat)
     set(bitvf_example_files_field voids_field.dat overdense_basins_field.dat)
     set(bitvf_example_folder_box full_recons_box)
     set(bitvf_example_folder_lightcone full_recons_lightcone)
+    set(bitvf_example_folder_box_search box)
     set(bitvf_example_folder_lightcone_search lightcone)
+    set(bitvf_example_output_box_search box)
     set(bitvf_example_folder_field field)
     set(bitvf_example_output_lightcone_search lightcone)
     set(bitvf_example_files_periodic_box_real_space
@@ -386,6 +389,14 @@ if (BITVF_BUILD_TESTS)
         FIXTURES_REQUIRED "executable_example_${run};example_${bitvf_example_folder_${run}}")
     endforeach()
     set_tests_properties(executable_example_field PROPERTIES FIXTURES_REQUIRED executable_example_box)
+    # The box example's reconstruction file is the input of box_search.ini
+    add_test(NAME executable_example_box_search_input
+      COMMAND ${CMAKE_COMMAND} -E copy ${CMAKE_CURRENT_BINARY_DIR}/examples/box/displacement_box.dat
+              ${CMAKE_CURRENT_SOURCE_DIR}/examples/executable/output/displacement_box.dat)
+    set_tests_properties(executable_example_box_search_input PROPERTIES
+      FIXTURES_REQUIRED example_box FIXTURES_SETUP executable_example_box_search_input)
+    set_tests_properties(executable_example_box_search PROPERTIES
+      FIXTURES_REQUIRED executable_example_box_search_input)
     set_tests_properties(executable_example_lightcone_cartesian_displacements PROPERTIES
       FIXTURES_REQUIRED executable_example_lightcone_cartesian_no_table)
   endif()
