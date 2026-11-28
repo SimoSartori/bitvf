@@ -15,8 +15,10 @@
   others are the overdense basins.
 
   The two steps are separate calls, so the reconstruction can be kept,
-  written, or searched several times with different parameters. The
-  runBox pipeline of the full_recons_box example does both in one call.
+  written, or searched several times with different parameters. Here it
+  is written to a file and read back, as when it was made in another
+  run. The runBox pipeline of the full_recons_box example does both in
+  one call.
 
   The box is not periodic: nothing flows through its faces, and the
   basins that touch them are flagged (edgeFlag), so that they can be
@@ -88,15 +90,30 @@ int main (int argc, char** argv)
     otConfig.verbosity = otswap::Verbosity::Normal;
     otConfig.log = &std::cout;
 
-    const otswap::Result reconstruction = otswap::reconstructBox(tracers, {}, otConfig, box);
+    const otswap::Result computed = otswap::reconstructBox(tracers, {}, otConfig, box);
+
+
+    // ------------------------------------------------------------
+    // ------------ Write the reconstruction and read it back ------
+    // ------------------------------------------------------------
+
+    // otswap writes the displacement of each tracer in each realization,
+    // with the tracers, the box and the mean particle separation, and
+    // reads them back. The file is the input of any later search, here
+    // and in the executable (displacement_file)
+    const std::string displacementFile = output + "/displacement_box.dat";
+    otswap::io::writeDisplacementComplete(displacementFile, computed);
+    const otswap::Result reconstruction = otswap::io::readDisplacementComplete(displacementFile);
+
+    std::cout << "Written: output/displacement_box.dat" << std::endl;
 
 
     // ---------------------------------------------
     // ------------ Find the voids -----------------
     // ---------------------------------------------
 
-    // The search reads everything it needs from the reconstruction: the
-    // tracers, their displacements in each realization, the mean particle
+    // The search reads everything it needs from the reconstruction read
+    // back: the tracers, their displacements in each realization, the mean particle
     // separation (mps) and the box.
     //
     // The two parameters that change the result:
