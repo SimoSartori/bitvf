@@ -267,7 +267,7 @@ if (BITVF_BUILD_TESTS)
   # The box and lightcone examples, built from their sources against this tree
   # (each folder is also a project of its own) and run on the examples' data,
   # writing to the build directory.
-  foreach (example box full_recons_box lightcone full_recons_lightcone)
+  foreach (example box full_recons_box lightcone full_recons_lightcone periodic_box lightcone_cartesian)
     add_executable(example_${example} examples/${example}/${example}.cpp)
     target_link_libraries(example_${example} PRIVATE bitvf)
     target_compile_definitions(example_${example} PRIVATE
@@ -292,6 +292,8 @@ if (BITVF_BUILD_TESTS)
   endif()
   add_test(NAME example_field COMMAND example_field)
   set_tests_properties(example_field PROPERTIES FIXTURES_REQUIRED example_full_recons_box)
+  set_tests_properties(example_periodic_box PROPERTIES FIXTURES_SETUP example_periodic_box)
+  set_tests_properties(example_lightcone_cartesian PROPERTIES FIXTURES_SETUP example_lightcone_cartesian)
 
   # The executables: one test per parameter file of tests/executable/cases,
   # run by run_case.cmake in a fresh directory of its own, which checks
@@ -337,6 +339,48 @@ if (BITVF_BUILD_TESTS)
     add_test(NAME executable_example_field COMMAND bitvf_field_app examples/executable/field.ini
              WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
     set_tests_properties(executable_example_field PROPERTIES FIXTURES_REQUIRED executable_example_box)
+
+    # The periodic box and Cartesian lightcone examples: each parameter file
+    # writes the files of the matching run of the example, byte for byte. The
+    # last Cartesian run reads the mean displacements of the one before.
+    set(bitvf_example_runs periodic_box_real_space periodic_box lightcone_cartesian lightcone_cartesian_no_table
+        lightcone_cartesian_displacements)
+    set(bitvf_example_files_periodic_box_real_space
+        voids_periodic_box_real_space.dat divergence_periodic_box_real_space.dat)
+    set(bitvf_example_files_periodic_box
+        voids_zspace_periodic_box_rsd.dat divergence_zspace_periodic_box_rsd.dat
+        voids_periodic_box_rsd.dat divergence_periodic_box_rsd.dat)
+    set(bitvf_example_files_lightcone_cartesian
+        voids_zspace_lightcone_cartesian.dat divergence_zspace_lightcone_cartesian.dat
+        divergence_zspace_lightcone_cartesian.mps.dat voids_lightcone_cartesian.dat
+        divergence_lightcone_cartesian.dat divergence_lightcone_cartesian.mps.dat)
+    set(bitvf_example_files_lightcone_cartesian_no_table
+        voids_lightcone_cartesian_no_table.dat divergence_lightcone_cartesian_no_table.dat
+        divergence_lightcone_cartesian_no_table.mps.dat)
+    set(bitvf_example_files_lightcone_cartesian_displacements
+        voids_lightcone_cartesian_displacements.dat divergence_lightcone_cartesian_displacements.dat
+        divergence_lightcone_cartesian_displacements.mps.dat)
+    set(bitvf_example_folder_periodic_box_real_space periodic_box)
+    set(bitvf_example_folder_periodic_box periodic_box)
+    set(bitvf_example_folder_lightcone_cartesian lightcone_cartesian)
+    set(bitvf_example_folder_lightcone_cartesian_no_table lightcone_cartesian)
+    set(bitvf_example_folder_lightcone_cartesian_displacements lightcone_cartesian)
+    foreach (run ${bitvf_example_runs})
+      add_test(NAME executable_example_${run} COMMAND bitvf_app examples/executable/${run}.ini
+               WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+      set_tests_properties(executable_example_${run} PROPERTIES FIXTURES_SETUP executable_example_${run})
+      string(REPLACE ";" "," run_files "${bitvf_example_files_${run}}")
+      add_test(NAME executable_example_${run}_equals_example
+        COMMAND ${CMAKE_COMMAND}
+          -DFIRST=${CMAKE_CURRENT_SOURCE_DIR}/examples/executable/output
+          -DSECOND=${CMAKE_CURRENT_BINARY_DIR}/examples/${bitvf_example_folder_${run}}
+          -DFILES=${run_files}
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/executable/compare_files.cmake)
+      set_tests_properties(executable_example_${run}_equals_example PROPERTIES
+        FIXTURES_REQUIRED "executable_example_${run};example_${bitvf_example_folder_${run}}")
+    endforeach()
+    set_tests_properties(executable_example_lightcone_cartesian_displacements PROPERTIES
+      FIXTURES_REQUIRED executable_example_lightcone_cartesian_no_table)
   endif()
 endif()
 

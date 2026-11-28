@@ -115,3 +115,12 @@ jobs:
         run: >-
           "$RUNNER_TEMP/venv/bin/python" -m pytest "$GITHUB_WORKSPACE/tests"
           -p no:cacheprovider -rs
+
+      # With a fixed seed the Python examples write the files of the C++
+      # ones, which the C++ tests above wrote to the build directory.
+      - name: Run the periodic box and Cartesian lightcone examples in Python and compare
+        run: |
+          for d in periodic_box lightcone_cartesian; do
+            "$RUNNER_TEMP/venv/bin/python" "examples/$d/$d.py"
+            diff -r "build/examples/$d" "examples/$d/output"
+          done
