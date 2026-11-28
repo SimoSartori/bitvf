@@ -2021,6 +2021,13 @@ def run_lightcone_from_cartesian(tracers: ArrayLike, randoms: ArrayLike,
     - ``SecondPassRandoms.EXTERNAL``: ``randoms_second_pass``, Cartesian,
       selected by the mask, the distance cut and the grid.
 
+    The mps profile is measured in bins of comoving distance, where
+    ``run_lightcone`` measures it in bins of redshift, and the mps enters the
+    reconstruction. A catalogue given here in Cartesian coordinates and to
+    ``run_lightcone`` in sky coordinates therefore gives statistically
+    equivalent voids, not identical ones; to reproduce a run from sky
+    coordinates exactly, use ``run_lightcone``.
+
     Parameters
     ----------
     tracers : array_like, shape (N, 3)

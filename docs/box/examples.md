@@ -1,6 +1,6 @@
 # Box examples
 
-Three examples, in the box geometry.
+Four examples, in the box geometry.
 
 ```{include} ../shared/examples.md
 :start-after: <!-- intro-start -->
@@ -26,16 +26,23 @@ first.
 
 ## Box
 
-Reconstructs halos in a cube, in real space, with otswap, then finds the
-voids of that reconstruction with {cpp:func}`bitvf::findVoidsBox`
-({py:func}`bitvf.find_voids_box`): two separate calls, so that the
-reconstruction can be searched several times.
+Reconstructs halos in a cube, in real space, with otswap, writes the
+reconstruction to otswap's complete displacement file and reads it back,
+then finds the voids of that reconstruction with
+{cpp:func}`bitvf::findVoidsBox` ({py:func}`bitvf.find_voids_box`). The
+reconstruction and the search are separate calls, so that the
+reconstruction can be searched several times, and the file lets a later run
+search it without computing it again.
 
 Reads {repo-file}`examples/data/box_halos_real_space.dat`.
 
-Writes `output/voids_box.dat`, `output/overdense_basins_box.dat` and
+Writes `output/displacement_box.dat`, otswap's complete displacement file,
+then `output/voids_box.dat`, `output/overdense_basins_box.dat` and
 `output/galaxies_box.dat`; their columns and keywords are on the [file
-formats](formats.md) page.
+formats](formats.md) page. {repo-file}`examples/executable/box_search.ini`
+searches the displacement file with the `bitvf` executable and writes the
+same three files; copy `displacement_box.dat` to
+`examples/executable/output` first, as its comment says.
 
 ::::{tab-set}
 :sync-group: lang
@@ -127,6 +134,56 @@ same files.
 :sync: cpp
 
 ```{literalinclude} ../../examples/field/field.cpp
+:language: cpp
+```
+:::
+
+::::
+
+## Periodic box
+
+Finds the voids of a cube with periodic boundary conditions, with the
+pipeline {cpp:func}`bitvf::runBox` ({py:func}`bitvf.run_box`) and
+`BoxConfig::periodic` (Python `periodic`): the box is given by its limits,
+no face is a boundary, and the grid, the watershed, the smoothing and the
+centres wrap around the faces. Two runs, on halos at redshift 0 in a box of
+side 1000 Mpc/h, with the line of sight along z:
+
+1. the halos in real space, with no correction;
+2. the halos in redshift space, with the correction of redshift-space
+   distortions, also searching the redshift-space pass.
+
+The randoms are drawn by bitvf. The [box guide](guide.md#periodic-boxes)
+explains what changes in a periodic box.
+
+Reads {repo-file}`examples/data/periodic_halos.dat`: x, y and z in real
+space, then z in redshift space.
+
+Writes `output/voids_periodic_box_real_space.dat` and
+`output/divergence_periodic_box_real_space.dat` for the first run, and
+`output/voids_zspace_periodic_box_rsd.dat`,
+`output/divergence_zspace_periodic_box_rsd.dat`,
+`output/voids_periodic_box_rsd.dat` and
+`output/divergence_periodic_box_rsd.dat` for the second.
+{repo-file}`examples/executable/periodic_box_real_space.ini` and
+{repo-file}`examples/executable/periodic_box.ini` run the two with the
+`bitvf` executable and write the same files.
+
+::::{tab-set}
+:sync-group: lang
+
+:::{tab-item} Python
+:sync: python
+
+```{literalinclude} ../../examples/periodic_box/periodic_box.py
+:language: python
+```
+:::
+
+:::{tab-item} C++
+:sync: cpp
+
+```{literalinclude} ../../examples/periodic_box/periodic_box.cpp
 :language: cpp
 ```
 :::

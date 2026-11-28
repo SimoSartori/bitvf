@@ -25,13 +25,14 @@ or are listed for completeness.
 | `Config`, its fields | `Config`, `smoothing`, `divergence_cell_size`, `keep_divergence`, `keep_assignment`, `n_realizations_mean`, `verbosity` | `divergence_cell_size` `None` for the default |
 | `Config::verbosity` (`otswap::Verbosity`) | `"silent"`, `"normal"`, `"detailed"` | |
 | `Config::log` | — | Python prints to `sys.stdout`, each line as its step finishes |
-| `BoxConfig`, `ot`, `limits`, `mps`, `rsd`, `voids`, `keepReconstructions` | `BoxConfig`, `ot`, `limits`, `mps`, `rsd`, `voids`, `keep_reconstructions` | the nested configurations read as references into the `BoxConfig` |
+| `BoxConfig`, `ot`, `limits`, `periodic`, `mps`, `rsd`, `voids`, `keepReconstructions` | `BoxConfig`, `ot`, `limits`, `periodic`, `mps`, `rsd`, `voids`, `keep_reconstructions` | the nested configurations read as references into the `BoxConfig` |
 | `BoxRsd`, `axis`, `redshift`, `bias`, `sigma`, `correction`, `zspaceVoids` | `BoxRsd`, `axis`, `redshift`, `bias`, `sigma`, `correction`, `zspace_voids` | `axis`, `redshift`, `bias`, `sigma` have no default |
 | `otswap::BoxLimits` | `otswap.BoxLimits`; keyword `box`, field `limits` | also a pair `((x0, y0, z0), (x1, y1, z1))` |
 | `LightconeConfig`, `ot`, `nBins`, `cut`, `rsd`, `voids`, `keepReconstructions` | `LightconeConfig`, `ot`, `n_bins`, `cut`, `rsd`, `voids`, `keep_reconstructions` | `n_bins` has no default; the nested configurations read as references |
 | `LightconeRsd`, `bias`, `sigma`, `correction`, `secondPassRandoms`, `zspaceVoids` | `LightconeRsd`, `bias`, `sigma`, `correction`, `second_pass_randoms`, `zspace_voids` | `bias`, `sigma` have no default |
 | `SecondPassRandoms::None`, `Resample`, `External` | `SecondPassRandoms.NONE`, `RESAMPLE`, `EXTERNAL` | |
 | `otswap::RedshiftCut` | `otswap.RedshiftCut`; keyword `redshift_cut`, field `cut` | also a pair `(min, max)` |
+| `otswap::DistanceCut` | `otswap.DistanceCut`; keyword `distance_cut` | also a pair `(min, max)` |
 
 ## Lightcone inputs
 
@@ -42,6 +43,8 @@ or are listed for completeness.
 | `tracersSky`, `randomsSky`, `randomsSkySecondPass` | `tracers_sky`, `randoms_sky`, `randoms_sky_second_pass` | |
 | `otswap::Mask` | `otswap.Mask`; keyword `mask` | |
 | `otswap::DistanceTable` | `otswap.DistanceTable`; keyword `distances` | |
+| `const otswap::DistanceTable*` of the Cartesian functions, null for none | keyword `distances`, `None` for none | |
+| Cartesian arrays, flat `[object][xyz]` | arrays of shape (N, 3) | `tracers`, `randoms`, `randomsSecondPass` (`randoms_second_pass`) |
 | `otswap::MpsProfile`, argument `mps` | `otswap.MpsProfile`; keyword `mps_profile` | |
 | `otswap::BiasTable`, `otswap::io::readBiasTable` | `otswap.BiasTable`, `otswap.io.read_bias_table` | the bias of `LightconeRsd` |
 
@@ -49,21 +52,25 @@ or are listed for completeness.
 
 | C++ | Python | Notes |
 |---|---|---|
-| `findVoidsBox(tracers, displacement, valid, mps, config, limits, ids, grid)` | `find_voids_box(tracers, displacement, valid, *, mps, box, config, ids, grid)` | `displacement` (R, N, 3), `valid` (R, N) or `None` |
+| `findVoidsBox(tracers, displacement, valid, mps, config, limits, periodic, ids, grid)` | `find_voids_box(tracers, displacement, valid, *, mps, box, periodic, config, ids, grid)` | `displacement` (R, N, 3), `valid` (R, N) or `None` |
 | `findVoidsBox(reconstruction, config, grid)` | `find_voids_box(reconstruction, *, config, grid)` | an `otswap.Result` as the first argument |
 | `findVoidsBoxFromDivergence(divergence, tracers, config, ids)` | `find_voids_box_from_divergence(grid, tracers, *, config, ids)` | |
 | `findVoidsBoxFromField(centres, values, config, weights, mps)` | `find_voids_box_from_field(centres, values, *, config, weights, mps)` | |
-| `boxGrid(box, mps, divergenceCellSize)` | `box_grid(*, box, mps, cell_size)` | |
+| `boxGrid(box, mps, divergenceCellSize, periodic)` | `box_grid(*, box, mps, cell_size, periodic)` | |
 | `boxGrid(reconstruction, divergenceCellSize)` | `box_grid(reconstruction, *, cell_size)` | |
 | `watershedBox(field, nCellsAxis, verbosity, log)` | `watershed_box(field, *, verbosity)` | `field` of shape (nx, ny, nz) carries `nCellsAxis` |
 | `runBox(tracers, randoms, config, ids)` | `run_box(tracers, randoms, *, config, ids)` | `randoms` `None` to have them drawn |
 | `runBox(tracers, randoms, distances, config, ids)` | `run_box(tracers, randoms, *, config, distances, ids)` | |
 | `findVoidsLightcone(tracersSky, displacement, valid, randomsSky, mask, distances, mps, config, redshiftCut, ids, grid)` | `find_voids_lightcone(tracers_sky, displacement, randoms_sky, valid, *, mask, distances, mps_profile, angle_unit, config, redshift_cut, ids, grid)` | sky arrays in `angle_unit`; `randoms_sky` before `valid` |
 | `findVoidsLightcone(reconstruction, randomsSky, mask, config, grid)` | `find_voids_lightcone(reconstruction, randoms_sky, *, mask, angle_unit, config, grid)` | an `otswap.Result` as the first argument |
-| `findVoidsLightconeFromCartesian(tracers, displacement, valid, randoms, mask, distances, mps, config, redshiftCut, ids, grid)` | `find_voids_lightcone_from_cartesian(tracers, displacement, randoms, valid, *, mask, distances, mps_profile, angle_unit, config, redshift_cut, ids, grid)` | `angle_unit` is that of the sky arrays of the result |
+| `findVoidsLightconeFromCartesian(tracers, displacement, valid, randoms, mask, mps, config, distances, distanceCut, ids, grid)` | `find_voids_lightcone_from_cartesian(tracers, displacement, randoms, valid, *, mask, distances, mps_profile, angle_unit, config, distance_cut, ids, grid)` | `angle_unit` is that of the sky arrays of the result |
+| `findVoidsLightconeFromCartesian(reconstruction, randoms, mask, config, grid)` | `find_voids_lightcone_from_cartesian(reconstruction, randoms, *, mask, angle_unit, config, grid)` | an `otswap.Result` as the first argument |
 | `lightconeGrid(reconstruction, randomsSky, mask, divergenceCellSize)` | `lightcone_grid(reconstruction, randoms_sky, *, mask, angle_unit, cell_size)` | |
 | `lightconeGrid(tracersSky, randomsSky, mask, distances, mps, divergenceCellSize, redshiftCut)` | `lightcone_grid(tracers_sky, randoms_sky, *, mask, distances, mps_profile, cell_size, angle_unit, redshift_cut)` | |
+| `lightconeGridFromCartesian(reconstruction, randoms, mask, divergenceCellSize)` | `lightcone_grid_from_cartesian(reconstruction, randoms, *, mask, angle_unit, cell_size)` | |
+| `lightconeGridFromCartesian(tracers, randoms, mask, mps, divergenceCellSize, distances, distanceCut)` | `lightcone_grid_from_cartesian(tracers, randoms, *, mask, distances, mps_profile, cell_size, angle_unit, distance_cut)` | |
 | `runLightcone(tracersSky, randomsSky, mask, distances, config, randomsSkySecondPass, ids)` | `run_lightcone(tracers_sky, randoms_sky, randoms_sky_second_pass, *, mask, distances, angle_unit, config, ids)` | `config` required |
+| `runLightconeFromCartesian(tracers, randoms, mask, config, randomsSecondPass, distances, distanceCut, ids)` | `run_lightcone_from_cartesian(tracers, randoms, randoms_second_pass, *, mask, distances, angle_unit, config, distance_cut, ids)` | `config` required; `distances` optional without a correction |
 
 ## Results
 
@@ -88,10 +95,14 @@ or are listed for completeness.
 | `DivergenceGrid::masked` | `masked`, `bool` | |
 | `TracerAssignment::inMask`, `inCut` | `in_mask`, `in_cut`, `bool` | shape (0,) in a box |
 | `Result::mpsProfile`, `DivergenceGrid::mpsProfile` | `mps_profile` | empty in C++, `None` in Python, for a box |
-| `Result::distances` (`std::shared_ptr`) | `distances` | null in C++, `None` in Python, for a box |
+| `Result::distances` (`std::shared_ptr`) | `distances` | null in C++, `None` in Python, for a box and a Cartesian search without a table |
 | `Result::redshiftCut` | `redshift_cut` | no cut in C++, `None` in Python, for a box |
+| `Result::distanceCut` | `distance_cut` | set by a Cartesian search, no cut otherwise; `None` in Python for a box |
+| `Result::periodic`, `DivergenceGrid::periodic` | `periodic` | `false` in a lightcone |
+| `BasinCatalog::centreDistance` | `centre_distance` | empty in a box |
 | `Result::maskNside` | `mask_nside` | 0 in a box |
-| `Counts::tracersOutsideMask`, `tracersOutsideRedshiftCut`, `tracersInMaskedCells`, `randomsOutsideMask`, `randomsOutsideRedshiftCut`, `randomsOutsideGrid` | `tracers_outside_mask`, `tracers_outside_redshift_cut`, `tracers_in_masked_cells`, `randoms_outside_mask`, `randoms_outside_redshift_cut`, `randoms_outside_grid` | |
+| `Counts::tracersOutsideMask`, `tracersOutsideRedshiftCut`, `tracersOutsideDistanceCut`, `tracersInMaskedCells`, `randomsOutsideMask`, `randomsOutsideRedshiftCut`, `randomsOutsideDistanceCut`, `randomsOutsideGrid` | `tracers_outside_mask`, `tracers_outside_redshift_cut`, `tracers_outside_distance_cut`, `tracers_in_masked_cells`, `randoms_outside_mask`, `randoms_outside_redshift_cut`, `randoms_outside_distance_cut`, `randoms_outside_grid` | |
+| `Counts::tracersWrapped` | `tracers_wrapped` | 0 outside a periodic box |
 | `Result::elapsedSeconds` | `elapsed_seconds` | |
 
 ## Files

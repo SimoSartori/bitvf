@@ -20,7 +20,6 @@ every function in full.
 | any field at the centres of a box lattice, with no tracers | {cpp:func}`bitvf::findVoidsBoxFromField` | {py:func}`bitvf.find_voids_box_from_field` |
 | a field on a grid, split into basins only | {cpp:func}`bitvf::watershedBox` | {py:func}`bitvf.watershed_box` |
 | a grid to share among several searches | {cpp:func}`bitvf::boxGrid` | {py:func}`bitvf.box_grid` |
-
 The pipeline is the simplest start. Calling otswap and the search
 separately keeps the reconstruction, so that it can be written, or searched
 again with other parameters without being computed again. The [box
@@ -111,7 +110,8 @@ simulation.
 Box limits, given to the search or recorded in the reconstruction, act like
 a mask: a tracer outside them keeps its row in every per-tracer output but
 takes no part, flagged in `TracerAssignment::inBox` (Python `in_box`). A
-point on a face is inside. When searching displacement arrays, pass the
+point on a face is inside. In a [periodic box](#periodic-boxes) the tracers
+outside are wrapped into it instead. When searching displacement arrays, pass the
 limits the reconstruction used: a valid displacement ending outside the
 grid is an error.
 
@@ -135,9 +135,10 @@ The grid is made of cubic cells covering the box limits of the search,
 those of the reconstruction (`otswap::Result::box`) or, for displacement
 arrays without limits, the tracers and the endpoints of their valid
 displacements. It is padded by 0.1 mps on each side, and has the same number
-of cells on the three axes, so it may overhang a box that is not a cube. It
-is not periodic, even for a periodic simulation: a cell on a face has fewer
-neighbours, and a basin touching the faces is flagged.
+of cells on the three axes, so it may overhang a box that is not a cube. In
+a box that is not periodic, a cell on a face has fewer neighbours, and a
+basin touching the faces is flagged; a [periodic box](#periodic-boxes) has
+a grid of its own.
 
 Each cell has 26 neighbours, the cells sharing a face, an edge or a corner
 with it. A point on a face between two cells belongs to the upper one.
@@ -147,7 +148,48 @@ an earlier result (`Result::divergence`), from `boxGrid` (Python
 `box_grid`) or from a divergence file (`bitvf::io::readDivergence`, Python
 `bitvf.io.read_divergence`). The search then uses its cells and its mps,
 and excludes the tracers outside it, flagged in `Result::outsideGrid`.
-Several searches on one grid give catalogues on the same cells.
+Several searches on one grid give catalogues on the same cells. A periodic
+grid is reused only by a periodic search on the same box, and a grid that
+is not periodic only by a search that is not.
+
+## Periodic boxes
+
+A whole simulation box with periodic boundary conditions is searched as a
+periodic box: no face is a boundary, and every distance is the minimum
+image. Declare it with `BoxConfig::periodic` (Python `periodic`) for the
+pipeline, or with the `periodic` argument of `findVoidsBox` and `boxGrid`
+(Python `find_voids_box`, `box_grid`) for displacement arrays; a periodic
+otswap reconstruction (`otswap::Result::periodic`) is searched as periodic
+by itself. The executable takes `periodic = true`.
+
+- **Limits.** A periodic box needs its limits, and each side must be an
+  integer multiple of the shortest, as otswap's periodic reconstruction
+  requires: a cube, or for instance a box of sides L, L and 2L. Give the
+  box of the simulation.
+- **Grid.** The grid covers the box exactly, without padding. The shortest
+  side is divided into the fewest equal cells no larger than the requested
+  cell, so the cell used can be slightly smaller than
+  `divergenceCellSize` times the mps; `Result::config` records the size
+  used, and an axis twice as long has twice as many cells. Every step that
+  stops at the faces of a box that is not periodic wraps around them: the
+  displacements, which may cross a face, the flow of the watershed, the
+  filling of empty cells, the smoothing, the centres, which are placed
+  inside the box, and the tracer distances.
+- **Tracers outside the limits** are wrapped into the box by a whole number
+  of periods, as otswap does, their displacements unchanged, and counted in
+  `Counts::tracersWrapped` (Python `tracers_wrapped`); none is left out, so
+  `inBox` is 1 for every tracer. The report prints the count.
+- **No boundary.** `edgeFlag` and `contamination` are 0 for every basin.
+- **Correction of redshift-space distortions.** The neighbours of a tracer
+  near a face include those beyond it, and each corrected coordinate is
+  wrapped into the box; the second pass reuses the grid of the first, and
+  no corrected tracer leaves it.
+
+Searched as not periodic, the basins at the faces of a periodic simulation
+are cut by the boundary and flagged; a periodic search finds them whole, so
+use it whenever the simulation is periodic. The [periodic box
+example](examples.md#periodic-box) runs it in real space and in redshift
+space.
 
 ## Smoothing
 
@@ -197,7 +239,7 @@ name.
 `edgeFlag` marks the basins that touch the faces of the grid: 1 when only
 the extended basin does, 2 when the core does. The flow is not known beyond
 the faces, so for statistics that need whole voids keep those with
-`edgeFlag` 0, or 0 and 1. With `keepDivergence`, the smoothed weight of
+`edgeFlag` 0, or 0 and 1. In a periodic box it is always 0. With `keepDivergence`, the smoothed weight of
 each cell (`weightSmoothed`, Python `weight_smoothed`) shows how much of
 its smoothed divergence comes from displacements: near 0, it comes mostly
 from cells that no displacement reached, and should be read with care.
@@ -231,7 +273,8 @@ and in the files as `RANDSEED`.
 ```
 
 At Normal verbosity a box search prints the tracers left out by the box
-limits or a reused grid, when there are limits or a grid, and a last line
+limits or a reused grid, when there are limits or a grid, or in a periodic
+box the tracers wrapped into it, and a last line
 with the number of voids and overdense basins and the time; `bitvf::Config`
 lists every line.
 

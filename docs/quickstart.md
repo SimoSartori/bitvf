@@ -24,7 +24,7 @@ cmake --install build --prefix /path/to/prefix
 A CMake project of your own then uses the library with
 
 ```cmake
-find_package(bitvf 0.1 CONFIG REQUIRED)
+find_package(bitvf 0.2 CONFIG REQUIRED)
 target_link_libraries(your_target PRIVATE bitvf::bitvf)
 ```
 
@@ -131,6 +131,11 @@ programs write the same files, byte for byte, with any number of threads.
   pipeline, correction included, in one call.
 - The [lightcone executable](lightcone/executable.md) runs the same search
   from a parameter file, with no code to write.
+- A catalogue given in Cartesian coordinates, with the observer at the
+  origin, is searched as it is, with or without a cosmology: the [lightcone
+  guide](lightcone/guide.md#cartesian-coordinates) explains how, and the
+  [Cartesian lightcone example](lightcone/examples.md#cartesian-lightcone)
+  runs it.
 
 ## The box geometry
 
@@ -138,5 +143,7 @@ For a simulation snapshot, with tracers in Cartesian coordinates filling a
 rectangular volume, bitvf searches in the box geometry. There the randoms
 are optional, since otswap can draw them uniformly in the box, and no mask
 is needed: {cpp:func}`bitvf::runBox` ({py:func}`bitvf.run_box`) goes from
-the tracers to the voids in one call. The [box guide](box/guide.md) and the
-[box examples](box/examples.md) show how.
+the tracers to the voids in one call. A whole simulation box with periodic
+boundary conditions is searched as a periodic box, with no boundary. The
+[box guide](box/guide.md) and the [box examples](box/examples.md) show
+how.

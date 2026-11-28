@@ -3,6 +3,8 @@
 The lightcone geometry is the one of a galaxy survey or of a mock catalogue
 built like one: tracers observed on a part of the sky, each with a right
 ascension, a declination and a redshift, seen by an observer at the origin.
+A catalogue can also be given in Cartesian coordinates, the observer at the
+origin, with or without a cosmology ([below](#cartesian-coordinates)).
 This page explains how to run a search in this geometry, from the C++
 library, from Python and with the executable, how to choose its parameters
 and how to read what it returns. [The method](../method.md) explains what
@@ -14,10 +16,12 @@ references give every function in full.
 | Starting from | C++ | Python |
 |---|---|---|
 | a tracer catalogue: reconstruction, optional correction of redshift-space distortions, search | {cpp:func}`bitvf::runLightcone` | {py:func}`bitvf.run_lightcone` |
+| the same, from Cartesian positions | {cpp:func}`bitvf::runLightconeFromCartesian` | {py:func}`bitvf.run_lightcone_from_cartesian` |
 | an otswap lightcone reconstruction, kept in memory or read from otswap's complete or mean displacement file | {cpp:func}`bitvf::findVoidsLightcone`, the `otswap::Result` overload | {py:func}`bitvf.find_voids_lightcone` with the `otswap.Result` |
+| an otswap reconstruction of Cartesian positions, in memory or from a file | {cpp:func}`bitvf::findVoidsLightconeFromCartesian`, the `otswap::Result` overload | {py:func}`bitvf.find_voids_lightcone_from_cartesian` with the `otswap.Result` |
 | sky positions and displacement arrays, from any source | {cpp:func}`bitvf::findVoidsLightcone` | {py:func}`bitvf.find_voids_lightcone` |
 | Cartesian positions, the observer at the origin, and displacement arrays | {cpp:func}`bitvf::findVoidsLightconeFromCartesian` | {py:func}`bitvf.find_voids_lightcone_from_cartesian` |
-| a grid to share among several searches | {cpp:func}`bitvf::lightconeGrid` | {py:func}`bitvf.lightcone_grid` |
+| a grid to share among several searches | {cpp:func}`bitvf::lightconeGrid`, {cpp:func}`bitvf::lightconeGridFromCartesian` | {py:func}`bitvf.lightcone_grid`, {py:func}`bitvf.lightcone_grid_from_cartesian` |
 
 The pipeline is the simplest start. Calling otswap and the search
 separately keeps the reconstruction, so that it can be written, or searched
@@ -79,6 +83,67 @@ outside the catalogue's range: the default range leaves room for that.
 the reconstruction and to the search. Tracers outside keep their rows, with
 a flag, and take no part; randoms outside are removed. By default nothing is
 cut: set a cut to search a slice of the survey.
+
+## Cartesian coordinates
+
+A catalogue given as comoving Cartesian positions, with the observer at the
+origin, as a mock built from a simulation often is, is searched as it is,
+with the functions whose names end in `FromCartesian` (Python
+`_from_cartesian`). They take the tracers, the randoms and, with `External`,
+the randoms of the second pass as x, y, z in coordinate units: flat
+`[object][xyz]` arrays in C++, arrays of shape (N, 3) in Python. Each point is
+placed on the sky by otswap's `pointToSky` (Python `otswap.point_to_sky`):
+its comoving distance, right ascension and declination decide the mask, the
+cut and its cell, as the redshift and the angles do for a catalogue on the
+sky. No point may lie at the origin.
+
+Four things change with respect to the sky functions.
+
+- **A distance cut** replaces the redshift cut: an `otswap::DistanceCut`
+  (Python `distance_cut`, also a pair `(min, max)`), the closed range of
+  comoving distance from the origin searched, in coordinate units. The
+  tracers outside keep their rows, flagged in `inCut`, and are counted in
+  `Counts::tracersOutsideDistanceCut` (Python
+  `tracers_outside_distance_cut`); the randoms outside are removed and
+  counted in `randomsOutsideDistanceCut`. The redshift cut of
+  `LightconeConfig` must then cut nothing.
+- **The distance table is optional.** It is a pointer after the
+  configuration in C++, `distances=None` in Python. It is needed for the
+  correction of redshift-space distortions, which takes the growth rate and
+  the bias at the redshift of each tracer, and for a search with an mps
+  profile in redshift. Without it no cosmology is assumed, lengths are in
+  the unit of the coordinates, and every redshift of the outputs is NaN: the
+  redshift in `centreSky` (Python `centre_sky`) of the basins and of the
+  cells, and the columns `centreRed` and `cellRed` of the files. With it,
+  the coordinates must be in the unit of the table, Mpc/h for otswap's
+  cosmology.
+- **The mps profile is in distance.** otswap's Cartesian reconstruction
+  measures the mps in `nBins` (Python `n_bins`) bins of comoving distance,
+  mps(d), which sets the cell size, the smoothing and the densities as
+  mps(z) does on the sky. The divergence files record it in distance. 30
+  bins is a reasonable start, as on the sky.
+- **Angles in Python.** `angle_unit` is still required: it is the unit of
+  the sky arrays of the result, since no input is in angles.
+
+Every lightcone catalogue of basins also gives the comoving distance of each
+centre from the observer, `BasinCatalog::centreDistance` (Python
+`centre_distance`, column `centreDC`), which is defined without a distance
+table.
+
+**Sky or Cartesian.** A search of given displacements finds the same voids
+from either kind of coordinates, up to rounding, when it reads the same mps
+profile: the Cartesian array functions accept a profile in redshift with a
+distance table. The pipelines differ: {cpp:func}`bitvf::runLightcone`
+measures the mps in bins of redshift,
+{cpp:func}`bitvf::runLightconeFromCartesian` in bins of distance, and the mps
+enters the reconstruction. The same catalogue given to each therefore gives
+statistically equivalent voids, not identical ones. To reproduce a run made
+from sky coordinates exactly, use the sky functions.
+
+The [Cartesian lightcone example](examples.md#cartesian-lightcone) runs the
+pipeline with and without a distance table, and a search of displacements
+read from a file; the executable reads Cartesian catalogues with
+`lightcone_input = cartesian` ([lightcone executable](executable.md)).
 
 ## A typical run
 
@@ -353,8 +418,10 @@ bitvf: <n> tracers start in a masked cell, in no basin
 bitvf: findVoidsLightcone: <V> voids and <O> overdense basins from <N> tracers in <T> s; <W> without a valid displacement
 ```
 
-A pipeline adds its own lines on the second pass and a last line for the
-whole run; {cpp:func}`bitvf::runLightcone` lists them.
+A search from Cartesian positions names the distance cut in place of the
+redshift cut, and its last line `findVoidsLightconeFromCartesian`. A pipeline
+adds its own lines on the second pass and a last line for the whole run;
+{cpp:func}`bitvf::runLightcone` lists them.
 
 ## Errors
 

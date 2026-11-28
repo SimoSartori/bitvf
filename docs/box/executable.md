@@ -23,8 +23,9 @@ The input keys choose the kind of run; at most one of them is given.
 | from mean displacements | `displacement_mean_file` | reads otswap's mean displacement file and searches it as one realization with {cpp:func}`bitvf::findVoidsBox`, recording the file's NRECMEAN; a file without box keywords holds no box limits and is refused |
 | from a divergence | `divergence_input_file` | reads a divergence file written with `printDiv` and the tracers, and searches the divergence again with the smoothing given, {cpp:func}`bitvf::findVoidsBoxFromDivergence` |
 
-The box of a run from a file is the one the file records; only a pipeline
-run takes `box_min`, `box_max` and `mps`.
+The box of a run from a file is the one the file records, periodic when the
+file says so; only a pipeline run takes `box_min`, `box_max`, `periodic`
+and `mps`.
 
 ## The keys of `bitvf`
 
@@ -69,6 +70,7 @@ page](https://simosartori.github.io/otswap/executable.html) explains them.
 | Key | Value | Default | Runs |
 |---|---|---|---|
 | `box_min`, `box_max` | the box, three values each, finite, max above min; both or neither | none: the bounding box of the tracers, and of the randoms when given | pipeline |
+| `periodic` | `true` or `false`: the box is periodic, for a whole simulation box with periodic boundary conditions; needs `box_min` and `box_max`, each side an integer multiple of the shortest. Tracers outside are wrapped into the box, and no basin touches a boundary | `false` | pipeline |
 | `mps` | mean particle separation, in coordinate units, positive | none: otswap's | pipeline |
 
 ### Void finder
@@ -175,12 +177,17 @@ asked, with the names of `bitvf`, and no galaxies file.
 ## The commented parameter files
 
 {repo-file}`examples/executable/box.ini` runs `bitvf` on the halos of the
-examples, as the [full reconstruction example](examples.md) does, and writes
-the same voids file; {repo-file}`examples/executable/field.ini` runs
-`bitvf-field` on the field of the field example. From the repository root:
+examples, as the [full reconstruction example](examples.md#full-reconstruction)
+does, and writes the same voids file;
+{repo-file}`examples/executable/periodic_box.ini` runs the same pipeline in
+a periodic box, as the second run of the [periodic box
+example](examples.md#periodic-box); {repo-file}`examples/executable/field.ini`
+runs `bitvf-field` on the field of the field example. From the repository
+root:
 
 ```
 bitvf examples/executable/box.ini
+bitvf examples/executable/periodic_box.ini
 bitvf-field examples/executable/field.ini
 ```
 
@@ -193,6 +200,13 @@ bitvf-field examples/executable/field.ini
 ```
 :::
 
+:::{tab-item} bitvf, periodic
+
+```{literalinclude} ../../examples/executable/periodic_box.ini
+:language: ini
+```
+:::
+
 :::{tab-item} bitvf-field
 
 ```{literalinclude} ../../examples/executable/field.ini
@@ -201,3 +215,9 @@ bitvf-field examples/executable/field.ini
 :::
 
 ::::
+
+Each run of the [box examples](examples.md) has its parameter file in
+{repo-tree}`examples/executable`, which writes the same files as the
+example: `box_search.ini` searches the displacement file the box example
+writes, and `periodic_box_real_space.ini` is the first run of the periodic
+box example.

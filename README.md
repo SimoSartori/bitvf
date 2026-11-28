@@ -16,9 +16,11 @@ densities. The method is described in
 BitVF works in two geometries. The **lightcone geometry** is that of a
 galaxy survey, or of a mock catalogue built like one: tracers in right
 ascension, declination and redshift, a random catalogue that samples the
-survey volume and its systematics, and a HEALPix mask of the observed sky.
-The **box geometry** is that of a simulation snapshot: tracers in Cartesian
-coordinates filling a rectangular volume.
+survey volume and its systematics, and a HEALPix mask of the observed sky;
+the tracers can also be given in Cartesian coordinates around the observer,
+with or without a cosmology. The **box geometry** is that of a simulation
+snapshot: tracers in Cartesian coordinates filling a rectangular volume,
+periodic or not.
 
 This package, bitvf, implements BitVF. The reconstruction is done by
 [otswap](https://github.com/SimoSartori/otswap); bitvf runs it, can correct
@@ -77,7 +79,8 @@ realizations. An analysis uses otswap's default of 30 realizations, and so
 [quickstart](https://simosartori.github.io/bitvf/quickstart.html) runs the
 same search in C++ and Python, and the
 [guides](https://simosartori.github.io/bitvf/lightcone/guide.html) explain
-the parameters, the box geometry and the executable.
+the parameters, Cartesian catalogues, the box geometry, periodic boxes and
+the executable.
 
 ## Build from source
 
@@ -96,7 +99,7 @@ This installs the library, its headers and CMake package, and the `bitvf` and
 `bitvf-field` executables.
 
 ```cmake
-find_package(bitvf 0.1 CONFIG REQUIRED)
+find_package(bitvf 0.2 CONFIG REQUIRED)
 target_link_libraries(your_target PRIVATE bitvf::bitvf)
 ```
 

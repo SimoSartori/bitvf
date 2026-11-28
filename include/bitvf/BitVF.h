@@ -626,6 +626,13 @@ namespace bitvf {
    *  Result::counts gives tracersOutsideDistanceCut where runLightcone
    *  gives tracersOutsideRedshiftCut.
    *
+   *  The mps profile is measured in bins of comoving distance, where
+   *  runLightcone measures it in bins of redshift, and the mps enters the
+   *  reconstruction. A catalogue given here in Cartesian coordinates and
+   *  to runLightcone in sky coordinates therefore gives statistically
+   *  equivalent voids, not identical ones; to reproduce a run from sky
+   *  coordinates exactly, use runLightcone.
+   *
    *  @param tracers Cartesian positions of the tracers, [tracer][xyz], in
    *  coordinate units, none at the origin.
    *  @param randoms Cartesian positions of the randoms, as tracers;

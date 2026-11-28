@@ -63,6 +63,8 @@ Void finder, lightcone
 
 .. autoapifunction:: bitvf.lightcone_grid
 
+.. autoapifunction:: bitvf.lightcone_grid_from_cartesian
+
 Pipeline, box
 ~~~~~~~~~~~~~
 
@@ -72,6 +74,8 @@ Pipeline, lightcone
 ~~~~~~~~~~~~~~~~~~~
 
 .. autoapifunction:: bitvf.run_lightcone
+
+.. autoapifunction:: bitvf.run_lightcone_from_cartesian
 
 Results
 ~~~~~~~
@@ -105,6 +109,8 @@ Aliases
 .. autoapidata:: bitvf.AngleUnit
 
 .. autoapidata:: bitvf.RedshiftCutArg
+
+.. autoapidata:: bitvf.DistanceCutArg
 
 .. autoapidata:: bitvf.Box
 
