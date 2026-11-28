@@ -24,8 +24,9 @@ bitvf also reads its own divergence files back, as a grid to reuse
 
 - Angles are in degrees in every file, whatever the unit of the arrays of
   the call. The redshift of a centre is that of its comoving distance in
-  the distance table of the search; a search from Cartesian positions
-  without a distance table writes NaN for every redshift.
+  the distance table of the search. It is NaN without a distance table,
+  and, in a search whose mps profile is in distance, where the distance
+  lies outside the table.
 - Coordinates are Cartesian, with the observer at the origin, in the
   distance unit of the distance table: Mpc/h when it comes from otswap's
   cosmology. Without a table, they are in the unit of the Cartesian
@@ -44,7 +45,7 @@ followed, in a lightcone, by:
 
 | Keyword | Value |
 |---|---|
-| `RANDSEED` | the seed of the randoms bitvf drew, when it drew them: the redshifts of the resampled randoms of a second pass |
+| `RANDSEED` | the seed of the randoms bitvf drew, when it drew them: the redshifts of the resampled randoms of a second pass (their distances in a run from Cartesian positions) |
 | `ZCUTMIN`, `ZCUTMAX` | the bounds of the redshift cut of the search, each only when finite |
 | `DCUTMIN`, `DCUTMAX` | the bounds of the distance cut of a search from Cartesian positions, in coordinate units, each only when finite |
 | `NRANDUSE` | the randoms the search used: kept by the mask and the cut, and inside the grid |
@@ -72,7 +73,7 @@ In a lightcone, the sky position of the centre follows `index`:
 | Column | Type | Content |
 |---|---|---|
 | `centreRA`, `centreDec` | D | right ascension and declination of the centre, in degrees |
-| `centreRed` | D | redshift of the centre; NaN without a distance table |
+| `centreRed` | D | redshift of the centre; NaN without a distance table, or outside it for a profile in distance |
 | `centreDC` | D | comoving distance of the centre from the observer, in coordinate units |
 
 The 2 mps of `delta2Mps` are 2 mps(z) at the centre's redshift, or 2 mps(d)
@@ -93,8 +94,8 @@ In a lightcone, the sky position and the limits of each cell follow
 | Column | Type | Content |
 |---|---|---|
 | `cellRA`, `cellDec` | D | right ascension and declination of the cell centre, in degrees |
-| `cellRed` | D | redshift of the cell centre; NaN without a distance table |
-| `cellDist` | D | comoving distance of the cell centre, in coordinate units |
+| `cellRed` | D | redshift of the cell centre; NaN without a distance table, or outside it for a profile in distance |
+| `cellDist` | D | comoving distance of the cell centre, the mid-point of `cellDistMin` and `cellDistMax`, in coordinate units; 0 for the central sphere |
 | `cellRAMin`, `cellRAMax` | D | right-ascension limits of the cell, in degrees |
 | `cellDecMin`, `cellDecMax` | D | declination limits of the cell, in degrees |
 | `cellDistMin`, `cellDistMax` | D | inner and outer distance of the cell, in coordinate units |
@@ -109,7 +110,8 @@ declination 90 (or -90) over the whole circle.
 
 After the common keywords, the record of the grid: `DISTMIN`, `DISTMAX`,
 the range of comoving distance of the tracers and randoms, in coordinate
-units, and `RAMIN`, `RAMAX`, `DECMIN`, `DECMAX`, the footprint, in degrees.
+units, and `RAMIN`, `RAMAX`, `DECMIN`, `DECMAX`, the footprint, in degrees
+(`RAMAX` exceeds 360 when the footprint crosses right ascension 0).
 With `CELLSIZE`, the mps profile and the distance table of the search, they
 define the cells: a search with the same distance table rebuilds the same
 grid from them. A grid with a profile in distance needs no distance table.

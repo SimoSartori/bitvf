@@ -210,7 +210,7 @@ def write_galaxies(file: Path, result: Result) -> None:
     """Write where each tracer ended up, one row per input tracer, in input
     order (``Result.assignment``).
 
-    Columns: id (K), ``Result.ids``; cellIndex (K); voidIndex (K);
+    Columns: id (K), ``Result.ids``, or the input row from 0 when empty; cellIndex (K); voidIndex (K);
     overdenseIndex (K); distance, from the centre of the tracer's basin, NaN
     for a tracer in no basin; inMask (J), only for a lightcone; inCut (J),
     only in a lightcone with a bounded ``Result.redshift_cut`` or

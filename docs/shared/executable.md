@@ -58,7 +58,7 @@ an error.
 |---|---|---|---|
 | `Nrec` | realizations of the reconstruction, at least 1 | `30` | pipeline |
 | `threshold` | convergence, strictly between 0 and 1 | `1e-3` | pipeline |
-| `seed` | unsigned; 0 draws one, recorded in the files | `0` | pipeline |
+| `seed` | unsigned; 0 draws one, recorded in otswap's displacement files (`printDisplMean`, `printDisplComplete`) | `0` | pipeline |
 | `mesh_cellsize` | cell of the neighbour search, in mps, positive; changes the speed only | `3` | pipeline |
 <!-- keys-reconstruction-end -->
 

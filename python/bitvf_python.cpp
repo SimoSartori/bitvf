@@ -1127,7 +1127,8 @@ NB_MODULE(_bitvf, m)
         [] (const bitvf::BoxConfig& c) { return c.periodic; },
         [] (bitvf::BoxConfig& c, nb::handle v) { c.periodic = to_bool(v, "periodic"); },
         nb::for_setter(nb::arg("value").none()),
-        "Whether the box is periodic, given to both reconstructions and every search; it requires limits.")
+        "Whether the box is periodic, given to both reconstructions and every search; it requires limits, "
+        "each side an integer multiple of the shortest.")
     .def_prop_rw("mps",
         [] (const bitvf::BoxConfig& c) -> nb::object {
           if (!c.mps) return nb::none();
@@ -1461,7 +1462,8 @@ NB_MODULE(_bitvf, m)
       }, "False when the tracer falls on an unobserved pixel of the mask; (0,) in a box.")
     .def_prop_ro("in_cut", [] (AssignmentHandle self) {
         return rows<bool>(self, assignment_of(self).inCut);
-      }, "False when the tracer lies outside the redshift cut, and so was skipped; (0,) in a box.")
+      }, "False when the tracer lies outside the redshift cut, or the distance cut of a Cartesian search, "
+         "and so was skipped; (0,) in a box.")
     .def_prop_ro("in_box", [] (AssignmentHandle self) {
         return rows<bool>(self, assignment_of(self).inBox);
       }, "False when the tracer lies outside the box limits, and so was skipped; (0,) in a lightcone.")
@@ -1524,7 +1526,8 @@ NB_MODULE(_bitvf, m)
     .def_prop_ro("random_seed", [] (const bitvf::Result& r) -> nb::object {
         if (!r.randomSeed) return nb::none();
         return nb::int_(*r.randomSeed);
-      }, "The seed of the randoms bitvf drew in a box pipeline; None when it drew none.")
+      }, "The seed of the randoms bitvf drew in a box pipeline, or of the resampled randoms of a lightcone "
+         "pipeline's second pass; None when it drew none.")
     .def_prop_ro("voids", [] (ResultHandle self) {
         return part_of(nb::cast(nb::cast<bitvf::Result&>(self).voids, nb::rv_policy::reference_internal, self), self);
       }, "The voids.")
@@ -1547,7 +1550,8 @@ NB_MODULE(_bitvf, m)
     .def_prop_ro("outside_grid", [] (ResultHandle self) { return rows<bool>(self, result_of(self).outsideGrid); },
                  "True for a tracer outside the reused grid, excluded; (0,) when no grid was reused.")
     .def_prop_ro("outside_cut", [] (ResultHandle self) { return rows<bool>(self, result_of(self).outsideCut); },
-                 "Lightcone pipeline with correction: True for a tracer moved outside the redshift cut; "
+                 "Lightcone pipeline with correction: True for a tracer moved outside the redshift cut (the distance "
+                 "cut in run_lightcone_from_cartesian); "
                  "(0,) elsewhere.")
     .def_prop_ro("limits", [] (const bitvf::Result& r) { return box_or_none(r.limits); },
                  "Box: the box limits of the search, or None.")

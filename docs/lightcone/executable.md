@@ -24,6 +24,11 @@ cut, cosmology and reconstruction keys. It still needs the randoms, which
 set the extent of the grid and the expected counts of `delta2Mps`, and the
 mask: pass those of the reconstruction.
 
+With `lightcone_input = cartesian`, the pipeline runs
+{cpp:func}`bitvf::runLightconeFromCartesian`, with the distance table only
+when the cosmology is given, and the runs from a file search with
+{cpp:func}`bitvf::findVoidsLightconeFromCartesian`.
+
 ### Sky or Cartesian input
 
 `lightcone_input` says how every catalogue of the run is given: `sky`, the
@@ -42,10 +47,6 @@ With Cartesian input:
   assumes none, lengths are in the unit of the coordinates and every
   redshift written is NaN; with it, the coordinates must be in Mpc/h;
 - `bins` counts bins of comoving distance.
-
-The same catalogue given in sky coordinates gives statistically equivalent
-voids, not identical ones, since the mps is measured in bins of redshift
-there; the [lightcone guide](guide.md#cartesian-coordinates) explains why.
 
 ## The keys of `bitvf`
 
@@ -131,7 +132,7 @@ reconstruction. The other keys of this section apply only then.
 |---|---|---|---|
 | `perform_recons` | `true` or `false` | `false` | pipeline |
 | `bias_file` | the linear bias of the tracers against redshift: two columns, redshift and bias, read with `delimiter` and `comment` | required | pipeline, with `perform_recons` |
-| `random_recons_mode` | the randoms of the second reconstruction: `resample` gives the randoms given the redshift distribution of the corrected tracers; `none` keeps them as they are; `external` takes `random_file_recons` | `resample` | pipeline, with `perform_recons` |
+| `random_recons_mode` | the randoms of the second reconstruction: `resample` gives the randoms given the redshift distribution of the corrected tracers (their distances, with Cartesian input); `none` keeps them as they are; `external` takes `random_file_recons` | `resample` | pipeline, with `perform_recons` |
 | `random_file_recons` | the randoms of the second reconstruction, built for the real-space sample, with the columns of `column_random` and, for sky input, the `units` | required | pipeline, with `random_recons_mode = external` |
 
 ```{include} ../shared/executable.md
@@ -161,15 +162,17 @@ Written after the run, in this order, each into `output_dir` with the name
    `displacement_mean_` and `displacement_complete_` of the reconstruction
    the voids come from, or `MPS_`; then `reconstructed_catalogue_`; each as
    its `print` key asks. In ASCII, each displacement file comes with its
-   twin files, `<stem>.mps.dat` and, when the run has a cosmology,
-   `<stem>.distances.dat`, holding its mps profile and its distance table.
+   twin files, `<file>.mps.dat` and, when the run has a cosmology,
+   `<file>.distances.dat` (`<file>` is the file's name without `.dat`),
+   holding its mps profile and its distance table.
 2. With `save_zspace_voids`, the redshift-space pass: `voids_zspace_`,
    `overdense_basins_zspace_`, `divergence_zspace_`, `galaxies_zspace_`.
 3. The voids: `voids_` always, then `overdense_basins_`, `divergence_`,
    `galaxies_`, as asked.
 
-In ASCII, each divergence file comes with its twin `<stem>.mps.dat`, the
-mps(z) profile of the grid. Their columns and keywords are on the [lightcone
+In ASCII, each divergence file comes with its twin `<file>.mps.dat`, the
+mps profile of the grid: mps(z) with sky input, mps(d) with Cartesian
+input. Their columns and keywords are on the [lightcone
 file formats](formats.md) page. An existing file is overwritten.
 
 ## Exit status and messages
@@ -217,4 +220,6 @@ example:
 `lightcone_search.ini` for the lightcone example,
 `lightcone_cartesian_no_table.ini` for a Cartesian run without a cosmology,
 and `lightcone_cartesian_displacements.ini` for a search of the mean
-displacement file that the previous one writes.
+displacement file that the previous one writes. That file is
+`displacement_mean_lightcone_cartesian_no_table.dat`, the executable's name
+for it, where the example writes `displacement_lightcone_cartesian_no_table.dat`.

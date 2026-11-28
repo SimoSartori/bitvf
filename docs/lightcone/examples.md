@@ -132,9 +132,7 @@ cut in comoving distance from 2200 to 2450 Mpc/h:
    displacements of the second run, written to a file by otswap and read
    back, as when they come from another run.
 
-The mps is measured in 30 bins of comoving distance. The voids are
-statistically equivalent to those of the sky examples, not identical: the
-[lightcone guide](guide.md#cartesian-coordinates) explains why.
+The mps is measured in 30 bins of comoving distance.
 
 Reads {repo-file}`examples/data/lightcone_tracers_cartesian.dat`,
 {repo-file}`examples/data/lightcone_randoms_cartesian.dat`,

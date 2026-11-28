@@ -112,7 +112,8 @@ namespace bitvf {
 
     /// The mean particle separation, in coordinate units, given to both
     /// reconstructions. Empty: otswap computes it on each from the volume
-    /// of the box and the tracers inside it (otswap::Result::mps).
+    /// of the box and the tracers inside it, every tracer in a periodic
+    /// box (otswap::Result::mps).
     std::optional<double> mps;
 
     /// The correction of redshift-space distortions. Empty: one
@@ -312,8 +313,8 @@ namespace bitvf {
    *  entries.
    *  @param randoms Cartesian coordinates of the randoms, or empty to have
    *  them drawn. Given, they must number at least config.ot.nRealizations
-   *  * N inside the box; those outside it are dropped by otswap. They go to
-   *  the reconstruction only: the box search takes no randoms.
+   *  * N inside the box; those outside it are dropped by otswap, or
+   *  wrapped into it in a periodic box. They go to the reconstruction only: the box search takes no randoms.
    *  @param config the parameters; config.rsd must be empty (the
    *  correction needs a distance table: use the overload below).
    *  @param ids the tracers' identity, or empty; one per tracer, no value
@@ -325,7 +326,7 @@ namespace bitvf {
    *  @exception Error if an argument or a field of config is invalid, as
    *  findVoidsBox and otswap::reconstructBox require, if config.rsd is
    *  set, if the bounding box spans no volume or has an infinite width on an axis, if randoms are to be drawn
-   *  and no tracer lies inside the box, from otswap (prefixed "otswap: ",
+   *  and no tracer lies inside a box that is not periodic, from otswap (prefixed "otswap: ",
    *  the original nested), and from the search, as findVoidsBox.
    */
   BitVFResult runBox (const std::vector<double>& tracers,
@@ -626,12 +627,9 @@ namespace bitvf {
    *  Result::counts gives tracersOutsideDistanceCut where runLightcone
    *  gives tracersOutsideRedshiftCut.
    *
-   *  The mps profile is measured in bins of comoving distance, where
-   *  runLightcone measures it in bins of redshift, and the mps enters the
-   *  reconstruction. A catalogue given here in Cartesian coordinates and
-   *  to runLightcone in sky coordinates therefore gives statistically
-   *  equivalent voids, not identical ones; to reproduce a run from sky
-   *  coordinates exactly, use runLightcone.
+   *  The mps is measured in bins of comoving distance, not redshift: the
+   *  lightcone guide's "Sky or Cartesian" explains how the voids compare
+   *  with runLightcone's.
    *
    *  @param tracers Cartesian positions of the tracers, [tracer][xyz], in
    *  coordinate units, none at the origin.

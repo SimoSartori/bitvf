@@ -111,7 +111,7 @@ int main (int argc, char** argv)
     // The tracers and randoms whose comoving distance from the origin lies
     // outside this closed range, in coordinate units, are left out: the
     // randoms are removed, and the tracers keep their row, flagged. The
-    // catalogue spans 2126 to 2500 Mpc/h. The default, {}, cuts nothing
+    // catalogue spans 2125 to 2500 Mpc/h. The default, {}, cuts nothing
     otswap::DistanceCut cut;
     cut.min = 2200.;
     cut.max = 2450.;

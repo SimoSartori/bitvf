@@ -30,7 +30,10 @@ The conventional file name of a product is `<directory>/<stem>_<name>`, with
 the stems `voids`, `overdense_basins`, `divergence` and `galaxies`, and
 `<stem>_zspace_<name>` for the redshift-space pass of a run with correction:
 {cpp:func}`bitvf::io::fileName`, {py:func}`bitvf.io.file_name`. The
-executable names its files this way.
+executable names its files this way. In a run with correction, the files
+without `zspace` hold the search of the corrected, real-space
+reconstruction; the row indices of a file (`voidIndex`, `cellIndex`, ...)
+point into the files of the same pass.
 <!-- products-end -->
 
 <!-- values-start -->
@@ -86,10 +89,10 @@ written, in both formats.
 |---|---|---|
 | `index` | K | row of the cell |
 | `cellX`, `cellY`, `cellZ` | D | the cell centre, in coordinate units |
-| `divergence` | D | the divergence of the displacement field, before smoothing |
+| `divergence` | D | the divergence of the displacement field, before smoothing; in a cell no displacement reaches (`nDispl` 0), the value filled from its neighbours, or 0 in a lightcone cell the mask isolates (see the [method](../method.md)) |
 | `divergenceSmoothed` | D | after smoothing; only with sigma > 0 |
 | `volume` | D | volume of the cell, in coordinate units cubed |
-| `weight` | D | tracer weight of the cell |
+| `weight` | D | tracer weight of the cell; 0 in a filled cell |
 | `weightSmoothed` | D | tracer weight of the cell, after smoothing; only with sigma > 0 |
 | `nDispl` | K | displacement ends counted in the cell |
 | `nTracers` | K | tracers starting in the cell |

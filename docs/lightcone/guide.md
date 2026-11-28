@@ -183,8 +183,9 @@ one file per product.
 ::::
 
 The search reads everything else from the reconstruction: the tracers,
-their displacements, the mps(z) profile, the distance table and the
-redshift cut. The randoms and the mask are given again, since the
+their displacements, the mps profile (in redshift, or in distance for a
+Cartesian reconstruction), the distance table when it has one, and the
+redshift cut (the distance cut for a Cartesian reconstruction). The randoms and the mask are given again, since the
 reconstruction does not keep them.
 
 The pipeline, {cpp:func}`bitvf::runLightcone` ({py:func}`bitvf.run_lightcone`),
@@ -213,12 +214,14 @@ value. [The method](../method.md) explains each step they control.
   divergence and allow smaller cells, at the cost of time. otswap's default
   of 30 is a reasonable start; a few realizations are enough to try a
   setup.
-- **Redshift bins of the mps(z) profile** (`LightconeConfig::nBins`, Python
+- **Bins of the mps profile**, in redshift, or in distance in a Cartesian
+  run (`LightconeConfig::nBins`, Python
   `n_bins`; executable `bins`): no default; 30 is a reasonable start. Each
   bin must hold enough tracers for its mean separation to be measured, so
   use fewer bins for a small sample.
 - **Cell size** (`Config::divergenceCellSize`, Python
-  `divergence_cell_size`; executable `cell_size`): in units of mps(z), left
+  `divergence_cell_size`; executable `cell_size`): in units of mps(z)
+  (mps(d) in a Cartesian run), left
   empty for the default min(1, (20 / R)^(1/3)), R the realizations, that is
   1 up to 20 realizations and smaller above. Smaller cells resolve smaller
   voids and follow the footprint more closely, but each holds fewer
@@ -283,11 +286,16 @@ explains the correction.
   the neighbours of each tracer, in the unit of the distance table. 10 Mpc/h
   is a reasonable start; the best value depends on the sample, and should
   be checked in each analysis.
+- `correction` (executable `rsd_weight_by_realizations`): the weighting of
+  the neighbour average, and what the correction prints, passed to otswap
+  unchanged; by default every neighbour weighs the same, whatever its count
+  of valid realizations.
 - `secondPassRandoms` (Python `second_pass_randoms`): the randoms of the
   second reconstruction, which should follow the real-space sample.
   `Resample`, the default, keeps the sky positions of the first randoms and
   draws their redshifts from the corrected tracers, so that the randoms
-  follow the corrected redshift distribution; it is the reasonable start.
+  follow the corrected redshift distribution (in a Cartesian run, it keeps
+  their directions and draws their distances); it is the reasonable start.
   `None` reuses the first randoms unchanged, keeping the observed redshift
   distribution. `External` takes a random catalogue of your own built for
   the real-space sample, passed as `randomsSkySecondPass` (Python
@@ -304,7 +312,7 @@ and takes no part in the second reconstruction. Each such row carries one
 flag, which says why: `uncorrected` when the correction did not move it,
 because no tracer with a valid displacement lies around it or because the
 mask or the cut left it out of the first pass; `outsideCut` when it was moved outside the redshift
-cut; `outsideGrid` when it was moved outside the grid of the first pass.
+cut (the distance cut in a Cartesian run); `outsideGrid` when it was moved outside the grid of the first pass.
 The counts of each are in `Result::counts`, and the example prints them.
 
 With `keepReconstructions` (Python `keep_reconstructions`), the run also
@@ -354,7 +362,8 @@ A few checks are worth making on every run.
 Searches on one grid give catalogues on the same cells, which makes them
 directly comparable: the two passes of the pipeline share one this way, and
 so can the mocks of a survey and the survey itself. A grid is reused by
-passing it as `grid` to `findVoidsLightcone`; it comes from:
+passing it as `grid` to `findVoidsLightcone` or
+`findVoidsLightconeFromCartesian`; it comes from:
 
 - `lightconeGrid` (Python `lightcone_grid`), which builds, without the
   search, the grid a search of the same reconstruction, or of the same
@@ -362,13 +371,13 @@ passing it as `grid` to `findVoidsLightcone`; it comes from:
 - the result of an earlier search kept with `keepDivergence`
   (`Result::divergence`);
 - a divergence file, read with `bitvf::io::readDivergence` (Python
-  `bitvf.io.read_divergence`). In ASCII, the mps(z) profile of the grid is
+  `bitvf.io.read_divergence`). In ASCII, the mps profile of the grid is
   in a twin file, `<stem>.mps.<ext>`, which must stay beside it.
 
-A reused grid brings its mps(z) profile, which then sets the smoothing in
+A reused grid brings its mps profile, which then sets the smoothing in
 mps and the densities in place of the reconstruction's. Leave the cell size
-of the configuration empty, and use the same distance table that built the
-grid: the cells are rebuilt from it, and a different table is refused only
+of the configuration empty, and use the same distance table, if any, that
+built the grid: the cells are rebuilt from it, and a different table is refused only
 when it gives a different number of cells. Tracers outside the grid keep
 their rows, flagged in `outsideGrid`, and randoms outside are removed. A
 grid read from a file stores its edges with 17 significant digits, so a
@@ -382,8 +391,9 @@ tracer within rounding of a cell edge can change cell.
 ```
 
 Lightcone files give angles in degrees, whatever the unit of the call, and
-lengths in the unit of the distance table. In ASCII, a divergence file comes
-with its twin file of the mps(z) profile. The [lightcone file
+lengths in the unit of the distance table, or of the Cartesian positions
+when a Cartesian search has none. In ASCII, a divergence file comes with its
+twin file of the mps profile. The [lightcone file
 formats](formats.md) page lists every column and keyword.
 
 ## Reproducibility and threads
@@ -417,6 +427,10 @@ bitvf: grid of <C> cells in <S> shells, cell size <s> mps (<source>), distances 
 bitvf: <n> tracers start in a masked cell, in no basin
 bitvf: findVoidsLightcone: <V> voids and <O> overdense basins from <N> tracers in <T> s; <W> without a valid displacement
 ```
+
+The `outside the ... cut` part appears only when the cut has a bound, and
+names the distance cut in a Cartesian search; a grid with a central sphere
+adds `, central sphere included` after the number of shells.
 
 A search from Cartesian positions names the distance cut in place of the
 redshift cut, and its last line `findVoidsLightconeFromCartesian`. A pipeline

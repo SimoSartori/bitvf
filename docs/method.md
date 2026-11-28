@@ -99,16 +99,18 @@ tracer outside the limits is wrapped into the box.
 - {py:class}`otswap.DistanceTable` ({cpp:class}`otswap::DistanceTable`),
   lightcone only: the cosmological parameters that convert redshifts into
   comoving distances, given as a distance table; use the fiducial cosmology
-  of the analysis.
+  of the analysis. A Cartesian lightcone needs it only for the correction
+  of redshift-space distortions and for the redshifts written.
 - {py:attr}`LightconeConfig.n_bins <bitvf.LightconeConfig.n_bins>`
   ({cpp:member}`LightconeConfig::nBins <bitvf::LightconeConfig::nBins>`),
-  lightcone only: the number of redshift bins of the mps(z) profile. It has
+  lightcone only: the number of redshift bins of the mps(z) profile, or of
+  distance bins of mps(d) for a Cartesian lightcone. It has
   no default; 30 is a reasonable start, and a small sample needs fewer bins,
   since each must hold enough tracers.
 - {py:attr}`LightconeConfig.cut <bitvf.LightconeConfig.cut>`
   ({cpp:member}`LightconeConfig::cut <bitvf::LightconeConfig::cut>`),
   lightcone only: the range of observed redshift; by default nothing is
-  cut.
+  cut. A Cartesian lightcone takes a range of distance in its place.
 - {py:attr}`otswap.Config.reject_crossings`
   ({cpp:member}`otswap::Config::rejectCrossings`) and
   {py:attr}`otswap.Config.max_unobserved_pixels_crossed`
@@ -321,12 +323,13 @@ change.
   default.
 
 **In the lightcone geometry**, each tracer is moved along its own line of
-sight, in redshift only, with a bias that depends on redshift. A tracer
-that the correction moves outside the redshift cut is flagged as well. The
+sight, in redshift only (in distance, from Cartesian positions), with a
+bias that depends on redshift. A tracer that the correction moves outside
+the cut is flagged as well. The
 second reconstruction needs randoms that follow the real-space sample, and
 three choices are available. By default, the randoms of the first
 reconstruction keep their sky positions and take new redshifts, drawn from
-those of the corrected tracers. Alternatively, the randoms of the first
+those of the corrected tracers (new distances, from Cartesian positions). Alternatively, the randoms of the first
 reconstruction can be reused unchanged, keeping the observed redshift
 distribution, or the user can provide randoms built for the real-space
 sample.

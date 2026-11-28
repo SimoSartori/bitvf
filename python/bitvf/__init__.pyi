@@ -303,7 +303,8 @@ class BoxConfig:
     mps: Optional[float]
     """The mean particle separation, in coordinate units, given to both
     reconstructions. None, the default: otswap computes it on each from the
-    volume of the box and the tracers inside it."""
+    volume of the box and the tracers inside it, every tracer in a periodic
+    box."""
     rsd: Optional[BoxRsd]
     """The correction of redshift-space distortions; None, the default, for
     one reconstruction and one search, no correction. A reference into this
@@ -700,8 +701,9 @@ class DivergenceGrid:
     @property
     def centre_sky(self) -> NDArray[np.float64]:
         """Right ascension and declination of each cell centre in
-        ``angle_unit``, and the redshift, shape (n_cells, 3). Lightcone
-        only; shape (0, 3) in a box."""
+        ``angle_unit``, and the redshift, NaN without a distance table, as in
+        ``BasinCatalog.centre_sky``, shape (n_cells, 3). Lightcone only;
+        shape (0, 3) in a box."""
     @property
     def divergence(self) -> NDArray[np.float64]:
         """The divergence of each cell, before smoothing, shape (nx, ny, nz);
@@ -796,8 +798,8 @@ class TracerAssignment:
         Shape (0,) in a box."""
     @property
     def in_cut(self) -> NDArray[np.bool_]:
-        """False when the tracer lies outside the redshift cut, and so was
-        skipped. Shape (0,) in a box."""
+        """False when the tracer lies outside the redshift cut, or the
+        distance cut of a Cartesian search, and so was skipped. Shape (0,) in a box."""
     @property
     def in_box(self) -> NDArray[np.bool_]:
         """False for a tracer outside the box limits, which was skipped; all
@@ -822,7 +824,8 @@ class Counts:
         """Of them, with at least one displacement used."""
     @property
     def tracers_uncorrected(self) -> int:
-        """Real-space pass of ``run_box`` with a correction: left unmoved by
+        """Real-space pass of ``run_box`` or ``run_lightcone`` with a
+        correction: left unmoved by
         the correction, and excluded (``Result.uncorrected``)."""
     @property
     def tracers_outside_box(self) -> int:
@@ -838,12 +841,13 @@ class Counts:
     def tracers_outside_grid(self) -> int:
         """With a reused grid, the tracers outside it, excluded
         (``Result.outside_grid``).
-        In the real-space pass of ``run_box``: corrected, but outside the
-        first pass's grid."""
+        In the real-space pass of ``run_box`` or ``run_lightcone``:
+        corrected, but outside the first pass's grid."""
     @property
     def tracers_outside_cut(self) -> int:
         """Real-space pass of ``run_lightcone`` with a correction: corrected,
-        but moved outside the redshift cut, and excluded
+        but moved outside the redshift cut (the distance cut in
+        ``run_lightcone_from_cartesian``), and excluded
         (``Result.outside_cut``). 0 in a box."""
     @property
     def tracers_outside_mask(self) -> int:
@@ -933,12 +937,14 @@ class Result:
     @property
     def ids(self) -> NDArray[np.int64]:
         """The identity of each tracer, shape (n_tracers,), as given. Each access
-        returns a new read-only copy on each access; 0..n_tracers-1 when none were set. No
+        returns a new read-only copy; 0..n_tracers-1 when none were set. No
         computation reads it."""
     @property
     def random_seed(self) -> Optional[int]:
-        """The seed ``run_box`` derived and used to draw the randoms, which
-        alone reproduces them; None when it drew none."""
+        """The seed ``run_box`` or ``run_lightcone`` derived and used to
+        draw the randoms (in a lightcone, the redshifts, or distances from
+        Cartesian positions, of the resampled randoms of the second pass),
+        which alone reproduces them; None when it drew none."""
     @property
     def voids(self) -> BasinCatalog:
         """The voids."""
@@ -956,20 +962,25 @@ class Result:
         otherwise."""
     @property
     def uncorrected(self) -> NDArray[np.bool_]:
-        """Real-space pass of ``run_box`` with a correction, shape
-        (n_tracers,): True for a tracer the correction left unmoved, excluded
+        """Real-space pass of ``run_box`` or ``run_lightcone`` with a
+        correction, shape (n_tracers,): True for a tracer the correction left
+        unmoved, excluded
         from the second reconstruction and from this search, row kept. Shape
         (0,) elsewhere, which reads as all False."""
     @property
     def outside_grid(self) -> NDArray[np.bool_]:
         """True for a tracer outside the reused grid, excluded from this
         search, row kept, shape (n_tracers,). In the real-space pass of
-        ``run_box``: corrected, but outside the first pass's grid. Shape (0,)
+        ``run_box`` or ``run_lightcone``: corrected, but outside the first pass's grid. Shape (0,)
         when no grid was reused, which reads as all False. A tracer carries
         at most one of ``uncorrected`` and ``outside_grid``."""
     @property
     def outside_cut(self) -> NDArray[np.bool_]:
-        """Lightcone only; shape (0,) in a box."""
+        """Real-space pass of ``run_lightcone`` with a correction, shape
+        (n_tracers,): True for a tracer the correction moved outside the
+        redshift cut (the distance cut in ``run_lightcone_from_cartesian``),
+        excluded from the second reconstruction and from this search, row
+        kept. Shape (0,) elsewhere, which reads as all False."""
     @property
     def limits(self) -> Optional[otswap.BoxLimits]:
         """The box limits of the search, those given, the reconstruction's,
@@ -1520,9 +1531,10 @@ def run_box(tracers: ArrayLike, randoms: Optional[ArrayLike] = None, *, config: 
     2. Fixes the box: ``config.limits``, or the bounding box of the tracers,
        or of the tracers and the randoms when randoms are given.
     3. Without randoms, draws ``config.ot.n_realizations`` * N of them,
-       uniformly in the box, N the tracers inside it.
+       uniformly in the box, N the tracers inside it, or every tracer in a
+       periodic box.
     4. Reconstructs with ``otswap.reconstruct_box``: the randoms, the box as
-       limits, ``config.mps`` when given.
+       limits, ``config.periodic``, ``config.mps`` when given.
 
     Without ``config.rsd``, it then searches that reconstruction with
     ``find_voids_box``, which reads its mps. With ``config.rsd``, after
@@ -1538,7 +1550,8 @@ def run_box(tracers: ArrayLike, randoms: Optional[ArrayLike] = None, *, config: 
        position lies in a cell of that grid. The others keep their row and
        are flagged: unmoved by the correction (including the tracers outside
        the box) in ``Result.uncorrected``, moved outside every cell in
-       ``Result.outside_grid``.
+       ``Result.outside_grid``. In a periodic box every corrected tracer
+       lies in a cell, so only unmoved ones are flagged.
     9. Reconstructs the selected tracers at their corrected positions, with
        the randoms of the first reconstruction, the same box as limits,
        ``config.mps`` when given, and the same seed.
@@ -1559,7 +1572,7 @@ def run_box(tracers: ArrayLike, randoms: Optional[ArrayLike] = None, *, config: 
     randoms : array_like, shape (M, 3), optional
         Cartesian coordinates of the randoms, at least
         ``config.ot.n_realizations`` * N inside the box; those outside it are
-        dropped by otswap. They go to the reconstructions only. If omitted,
+        dropped by otswap, or wrapped into it in a periodic box. They go to the reconstructions only. If omitted,
         bitvf draws them: from the seed s = ``config.ot.seed`` + 1299709,
         modulo 2^32, a seed of 0 counting as the one drawn to replace it,
         recorded in ``Result.random_seed`` of every pass and in
@@ -1598,7 +1611,7 @@ def run_box(tracers: ArrayLike, randoms: Optional[ArrayLike] = None, *, config: 
         checked before the first reconstruction.
     Error
         If the bounding box spans no volume; if randoms are to be drawn and
-        no tracer lies inside the box; with a correction, if no tracer is
+        no tracer lies inside a box that is not periodic; with a correction, if no tracer is
         selected for the second reconstruction.
     Error
         From otswap, the message starting with ``"otswap: "``; from each
@@ -2000,7 +2013,7 @@ def run_lightcone_from_cartesian(tracers: ArrayLike, randoms: ArrayLike,
     ascension and declination ``otswap.point_to_sky`` gives. The steps are
     those of ``run_lightcone``, with:
 
-    - the reconstructions by the Cartesian ``otswap.reconstruct_lightcone``
+    - the reconstructions by ``otswap.reconstruct_lightcone_cartesian``
       with the mask, ``config.n_bins`` distance bins of the mps(d) profile,
       ``distances`` and ``distance_cut``;
     - the searches, and the grid of a run with correction, by
@@ -2021,12 +2034,9 @@ def run_lightcone_from_cartesian(tracers: ArrayLike, randoms: ArrayLike,
     - ``SecondPassRandoms.EXTERNAL``: ``randoms_second_pass``, Cartesian,
       selected by the mask, the distance cut and the grid.
 
-    The mps profile is measured in bins of comoving distance, where
-    ``run_lightcone`` measures it in bins of redshift, and the mps enters the
-    reconstruction. A catalogue given here in Cartesian coordinates and to
-    ``run_lightcone`` in sky coordinates therefore gives statistically
-    equivalent voids, not identical ones; to reproduce a run from sky
-    coordinates exactly, use ``run_lightcone``.
+    The mps is measured in bins of comoving distance, not redshift: the
+    lightcone guide's "Sky or Cartesian" explains how the voids compare with
+    ``run_lightcone``'s.
 
     Parameters
     ----------
@@ -2073,8 +2083,8 @@ def run_lightcone_from_cartesian(tracers: ArrayLike, randoms: ArrayLike,
     ------
     Error
         If an argument or a field of ``config`` is invalid, as
-        ``find_voids_lightcone_from_cartesian`` and the Cartesian
-        ``otswap.reconstruct_lightcone`` require; if ``config.cut`` cuts
+        ``find_voids_lightcone_from_cartesian`` and
+        ``otswap.reconstruct_lightcone_cartesian`` require; if ``config.cut`` cuts
         anything; if ``config.rsd`` is set without ``distances``, or a
         tracer kept lies at a distance outside the table; on
         ``randoms_second_pass`` and the run as ``run_lightcone``.

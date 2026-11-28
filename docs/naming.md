@@ -103,6 +103,8 @@ or are listed for completeness.
 | `Result::maskNside` | `mask_nside` | 0 in a box |
 | `Counts::tracersOutsideMask`, `tracersOutsideRedshiftCut`, `tracersOutsideDistanceCut`, `tracersInMaskedCells`, `randomsOutsideMask`, `randomsOutsideRedshiftCut`, `randomsOutsideDistanceCut`, `randomsOutsideGrid` | `tracers_outside_mask`, `tracers_outside_redshift_cut`, `tracers_outside_distance_cut`, `tracers_in_masked_cells`, `randoms_outside_mask`, `randoms_outside_redshift_cut`, `randoms_outside_distance_cut`, `randoms_outside_grid` | |
 | `Counts::tracersWrapped` | `tracers_wrapped` | 0 outside a periodic box |
+| `Result::uncorrected`, `outsideGrid`, `outsideCut` | `uncorrected`, `outside_grid`, `outside_cut`, `bool` | shape (0,) when they do not apply |
+| `Counts::tracers`, `tracersUsed`, `tracersUncorrected`, `tracersOutsideBox`, `tracersOutsideGrid`, `tracersOutsideCut`, `randoms`, `displacements`, `displacementsRejected` | `tracers`, `tracers_used`, `tracers_uncorrected`, `tracers_outside_box`, `tracers_outside_grid`, `tracers_outside_cut`, `randoms`, `displacements`, `displacements_rejected` | |
 | `Result::elapsedSeconds` | `elapsed_seconds` | |
 
 ## Files
