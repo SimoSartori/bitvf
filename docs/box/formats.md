@@ -38,6 +38,7 @@ followed, in a box, by:
 | `MPS` | the mean particle separation, in coordinate units |
 | `RANDSEED` | the seed of the randoms bitvf drew, when it drew them |
 | `BOXLIM` = 1, `BOXXLO`, `BOXXHI`, `BOXYLO`, `BOXYHI`, `BOXZLO`, `BOXZHI` | the box limits of the search, in coordinate units, when it had limits |
+| `PERIODIC` = 1 | the box is periodic; absent otherwise |
 
 `GEOMETRY` is `box`.
 
@@ -54,7 +55,8 @@ followed, in a box, by:
 ```
 
 The boundary of `edgeFlag` and `contamination` is the faces of the grid;
-the [method](../method.md) defines each quantity.
+in a periodic box there is none, and both are 0. The
+[method](../method.md) defines each quantity.
 
 ### Divergence
 
@@ -65,9 +67,11 @@ the [method](../method.md) defines each quantity.
 
 After the common keywords, the record of the grid: `LOWERX`, `LOWERY`,
 `LOWERZ`, `UPPERX`, `UPPERY`, `UPPERZ` and `CELLSIDE`, in coordinate units,
-and `NCELLX`, `NCELLY`, `NCELLZ`. With `MPS` and `CELLSIZE` they hold every
-value that defines the cells, so the grid read back is the same, bit for bit,
-and can be reused by another search.
+and `NCELLX`, `NCELLY`, `NCELLZ`. With `MPS`, `CELLSIZE` and `PERIODIC` they
+hold every value that defines the cells, so the grid read back is the same,
+bit for bit, and can be reused by another search. In a periodic box, `LOWER*`
+and `UPPER*` are the box limits, the cell counts may differ per axis, and
+`CELLSIZE` is the size used, `CELLSIDE` over `MPS`.
 
 ### Galaxies
 
@@ -80,7 +84,7 @@ In a box, `inBox` follows `distance`:
 
 | Column | Type | Content |
 |---|---|---|
-| `inBox` | J | 0 outside the box limits, skipped; only when the search had limits |
+| `inBox` | J | 0 outside the box limits, skipped; only when the search had limits; always 1 in a periodic box, which wraps the tracers outside into it |
 
 `used` is left out after a search from a divergence, which reads no
 displacement.
@@ -107,8 +111,9 @@ sigma > 0, `divergenceSmoothed` hold the field before and after smoothing,
 - **Divergence file.** Read back with every value the writer wrote, in both
   formats. The grid can be reused by {cpp:func}`bitvf::findVoidsBox`, and
   searched again with another smoothing by
-  {cpp:func}`bitvf::findVoidsBoxFromDivergence`. The divergence file of a
-  field result is read with `readField`.
+  {cpp:func}`bitvf::findVoidsBoxFromDivergence`; a periodic grid
+  (`PERIODIC`) is searched as periodic. The divergence file of a field
+  result is read with `readField`.
 - **Mean displacement file.** bitvf has no reader for it: read it with
   `otswap::io::readDisplacementMean` (Python `otswap.io.read_displacement_mean`)
   and pass the `otswap::Result` to the `Result` overload of

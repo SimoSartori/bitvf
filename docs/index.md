@@ -23,13 +23,14 @@ executables, is built and installed with CMake, as the
 - The [quickstart](quickstart.md): install, and a first search of the voids
   of a survey-like catalogue shipped with the repository.
 - [The method](method.md): what each step computes, in both geometries.
-- **Lightcone geometry**, for surveys and their mocks: the
-  [guide](lightcone/guide.md) explains the inputs, the parameters and the
-  results; the [examples](lightcone/examples.md) run a search and the whole
+- **Lightcone geometry**, for surveys and their mocks, in sky or Cartesian
+  coordinates: the [guide](lightcone/guide.md) explains the inputs, the
+  parameters and the results; the [examples](lightcone/examples.md) run a search and the whole
   pipeline; the [executable](lightcone/executable.md) runs them from a
   parameter file; the [file formats](lightcone/formats.md) describe what is
   written.
-- **Box geometry**, for simulation snapshots: the [guide](box/guide.md), the
+- **Box geometry**, for simulation snapshots, periodic or not: the
+  [guide](box/guide.md), the
   [examples](box/examples.md), the [executables](box/executable.md) and the
   [file formats](box/formats.md).
 - Reference: every function and structure of the [C++](cpp.rst) and

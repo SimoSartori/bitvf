@@ -27,11 +27,12 @@ BitVF works with two geometries:
 
 - **Box geometry**, for simulation snapshots: the tracers fill a rectangular
   volume in comoving Cartesian coordinates, and the uniform distribution used
-  by the reconstruction is drawn inside it.
+  by the reconstruction is drawn inside it. The box may be periodic.
 - **Lightcone geometry**, for galaxy surveys and mock catalogues: it handles
   the observational setup of real data, with tracers in sky coordinates and
-  redshift, a random catalogue sampling the survey volume and angular
-  systematics, and an angular mask describing the footprint.
+  redshift, or in Cartesian coordinates around the observer, a random
+  catalogue sampling the survey volume and angular systematics, and an
+  angular mask describing the footprint.
 
 The method runs in six steps:
 
@@ -69,7 +70,10 @@ In the box geometry the randoms are optional: when none are given, as many
 randoms as tracers are drawn uniformly in the box for each realization. The
 box is the one given by the user or, otherwise, the smallest box containing
 the tracers and the randoms. A tracer outside a given box keeps its row in
-the outputs, with a flag, but takes no part in the search.
+the outputs, with a flag, but takes no part in the search. A *periodic* box,
+for a simulation with periodic boundary conditions, has given limits and no
+boundary: distances are taken between nearest periodic images, and a
+tracer outside the limits is wrapped into the box.
 
 **Parameters**
 
@@ -85,6 +89,10 @@ the outputs, with a flag, but takes no part in the search.
 - {py:attr}`BoxConfig.limits <bitvf.BoxConfig.limits>`
   ({cpp:member}`BoxConfig::limits <bitvf::BoxConfig::limits>`): the box;
   for a simulation snapshot, give the box of the simulation.
+- {py:attr}`BoxConfig.periodic <bitvf.BoxConfig.periodic>`
+  ({cpp:member}`BoxConfig::periodic <bitvf::BoxConfig::periodic>`): whether
+  the box is periodic; it requires the limits, each side an integer
+  multiple of the shortest.
 - {py:attr}`BoxConfig.mps <bitvf.BoxConfig.mps>`
   ({cpp:member}`BoxConfig::mps <bitvf::BoxConfig::mps>`): the mean particle
   separation. When it is left empty, the default, otswap computes it.
@@ -117,7 +125,11 @@ the minimum with otswap's default of 30 realizations, is a reasonable
 start. The mps depends on redshift and is measured
 as a profile mps(z). The tracers and randoms on unobserved pixels of the
 mask, or with an observed redshift outside the cut, are left out; the
-tracers keep their rows, with a flag.
+tracers keep their rows, with a flag. A catalogue in Cartesian coordinates
+is placed on the sky by the direction and the comoving distance of each
+point, cut in distance rather than redshift, and its mps is measured as a
+profile mps(d) in bins of distance; no cosmology is needed unless the
+redshift-space distortions are corrected.
 
 ## 2. Divergence on a grid
 
@@ -134,8 +146,10 @@ so voids, where $\delta < 0$, are regions where the divergence of
 $\mathbf{d}$ is negative. BitVF estimates this divergence on a grid whose
 cell side, the *cell size*, is a multiple of the mps. Smaller cells resolve
 smaller voids but hold fewer displacements, so the divergence is noisier.
-In the box geometry the cells are cubes covering the box, and the grid is
-not periodic, even for a periodic simulation.
+In the box geometry the cells are cubes covering the box. The grid may be
+periodic: in a periodic box it covers the box exactly, every step below
+wraps around its faces, and a displacement that crosses a face enters the
+cell on the opposite side.
 
 A displacement that leaves the cell of its tracer contributes to two cells.
 To the cell it leaves, it adds a positive amount: its component along the
@@ -245,12 +259,15 @@ described by:
   does;
 - `contamination`, the fraction of the basin's surface on the boundary.
 
-Each tracer is assigned to the basin of the cell in which it starts.
+A periodic box has no boundary, so `edgeFlag` and `contamination` are 0
+there, and a centre moved across a face is wrapped into the box. Each
+tracer is assigned to the basin of the cell in which it starts.
 
 **Parameters**: none.
 
 **In the lightcone geometry**, the centre is also given in sky coordinates
-and redshift, and the densities use mps(z) at the centre. Because a sphere
+and redshift, and as a comoving distance from the observer, and the
+densities use mps(z) at the centre. Because a sphere
 near the edge of the survey lies partly outside it, `delta2Mps` also counts
 the randoms in the sphere: it is $n_t/(n_r N_t/N_r) - 1$, where $n_t$
 and $n_r$ are the numbers of tracers and randoms in the sphere and

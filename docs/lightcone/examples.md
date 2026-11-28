@@ -1,9 +1,10 @@
 # Lightcone examples
 
-Two examples, in the lightcone geometry, on the same survey-like catalogue:
-tracers between redshifts 0.885 and 1.10, a random catalogue with the same
-footprint and redshift distribution, about eight randoms per tracer, and
-the footprint as a HEALPix mask.
+Three examples, in the lightcone geometry, on the same survey-like
+catalogue: tracers between redshifts 0.885 and 1.10, a random catalogue with
+the same footprint and redshift distribution, about eight randoms per
+tracer, and the footprint as a HEALPix mask. The third reads the catalogue
+in Cartesian coordinates.
 
 ```{include} ../shared/examples.md
 :start-after: <!-- intro-start -->
@@ -18,7 +19,12 @@ the footprint as a HEALPix mask.
 ```
 
 The mask, {repo-file}`examples/data/lightcone_mask.fits.gz`, is read as it
-is: otswap reads a gzip-compressed FITS file directly.
+is: otswap reads a gzip-compressed FITS file directly. The Cartesian
+catalogues, {repo-file}`examples/data/lightcone_tracers_cartesian.dat` and
+{repo-file}`examples/data/lightcone_randoms_cartesian.dat`, are the same
+tracers and randoms converted to x, y, z in Mpc/h, the observer at the
+origin, with `otswap.to_cartesian` in a flat cosmology with Ωm = 0.286 and
+h = 0.7.
 
 ## Building and running
 
@@ -102,6 +108,66 @@ the `bitvf` executable and writes the same files.
 :sync: cpp
 
 ```{literalinclude} ../../examples/full_recons_lightcone/full_recons_lightcone.cpp
+:language: cpp
+```
+:::
+
+::::
+
+## Cartesian lightcone
+
+Runs three searches on the catalogue given in Cartesian coordinates, with a
+cut in comoving distance from 2200 to 2450 Mpc/h:
+
+1. the pipeline, {cpp:func}`bitvf::runLightconeFromCartesian`
+   ({py:func}`bitvf.run_lightcone_from_cartesian`), with a distance table
+   and the correction of redshift-space distortions, also searching the
+   redshift-space pass;
+2. the same pipeline without a distance table and without the correction:
+   no cosmology is assumed, and the redshift columns of the files are NaN;
+   the reconstruction is kept;
+3. a search of displacements given as arrays,
+   {cpp:func}`bitvf::findVoidsLightconeFromCartesian`
+   ({py:func}`bitvf.find_voids_lightcone_from_cartesian`): the mean
+   displacements of the second run, written to a file by otswap and read
+   back, as when they come from another run.
+
+The mps is measured in 30 bins of comoving distance. The voids are
+statistically equivalent to those of the sky examples, not identical: the
+[lightcone guide](guide.md#cartesian-coordinates) explains why.
+
+Reads {repo-file}`examples/data/lightcone_tracers_cartesian.dat`,
+{repo-file}`examples/data/lightcone_randoms_cartesian.dat`,
+{repo-file}`examples/data/lightcone_mask.fits.gz` and
+{repo-file}`examples/data/lightcone_bias.dat`.
+
+Writes, for each run, `output/voids_<name>.dat` and
+`output/divergence_<name>.dat`, each divergence file with its twin
+`.mps.dat` of the mps(d) profile, with `<name>` `lightcone_cartesian`
+(and `voids_zspace_`, `divergence_zspace_` for its redshift-space pass),
+`lightcone_cartesian_no_table` and `lightcone_cartesian_displacements`;
+and the mean displacement file of the second run,
+`output/displacement_lightcone_cartesian_no_table.dat`, with its twin
+`.mps.dat`. {repo-file}`examples/executable/lightcone_cartesian.ini`,
+`lightcone_cartesian_no_table.ini` and
+`lightcone_cartesian_displacements.ini` run the three searches with the
+`bitvf` executable and write the same voids and divergence files.
+
+::::{tab-set}
+:sync-group: lang
+
+:::{tab-item} Python
+:sync: python
+
+```{literalinclude} ../../examples/lightcone_cartesian/lightcone_cartesian.py
+:language: python
+```
+:::
+
+:::{tab-item} C++
+:sync: cpp
+
+```{literalinclude} ../../examples/lightcone_cartesian/lightcone_cartesian.cpp
 :language: cpp
 ```
 :::

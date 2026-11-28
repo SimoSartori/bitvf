@@ -54,7 +54,7 @@ Results
 Void finder, box
 ~~~~~~~~~~~~~~~~
 
-.. doxygenfunction:: bitvf::findVoidsBox(const std::vector<double>&, const std::vector<double>&, const std::vector<std::uint8_t>&, double, const Config&, const std::optional<otswap::BoxLimits>&, const std::vector<std::int64_t>&, const DivergenceGrid*)
+.. doxygenfunction:: bitvf::findVoidsBox(const std::vector<double>&, const std::vector<double>&, const std::vector<std::uint8_t>&, double, const Config&, const std::optional<otswap::BoxLimits>&, bool, const std::vector<std::int64_t>&, const DivergenceGrid*)
 
 .. doxygenfunction:: bitvf::findVoidsBox(const otswap::Result&, const Config&, const DivergenceGrid*)
 
@@ -69,7 +69,9 @@ Void finder, lightcone
 
 .. doxygenfunction:: bitvf::findVoidsLightcone(const otswap::Result&, const std::vector<double>&, const otswap::Mask&, const Config&, const DivergenceGrid*)
 
-.. doxygenfunction:: bitvf::findVoidsLightconeFromCartesian
+.. doxygenfunction:: bitvf::findVoidsLightconeFromCartesian(const std::vector<double>&, const std::vector<double>&, const std::vector<std::uint8_t>&, const std::vector<double>&, const otswap::Mask&, const otswap::MpsProfile&, const Config&, const otswap::DistanceTable*, const otswap::DistanceCut&, const std::vector<std::int64_t>&, const DivergenceGrid*)
+
+.. doxygenfunction:: bitvf::findVoidsLightconeFromCartesian(const otswap::Result&, const std::vector<double>&, const otswap::Mask&, const Config&, const DivergenceGrid*)
 
 Grid, lightcone
 ~~~~~~~~~~~~~~~
@@ -78,10 +80,14 @@ Grid, lightcone
 
 .. doxygenfunction:: bitvf::lightconeGrid(const std::vector<double>&, const std::vector<double>&, const otswap::Mask&, const otswap::DistanceTable&, const otswap::MpsProfile&, double, const otswap::RedshiftCut&)
 
+.. doxygenfunction:: bitvf::lightconeGridFromCartesian(const otswap::Result&, const std::vector<double>&, const otswap::Mask&, std::optional<double>)
+
+.. doxygenfunction:: bitvf::lightconeGridFromCartesian(const std::vector<double>&, const std::vector<double>&, const otswap::Mask&, const otswap::MpsProfile&, double, const otswap::DistanceTable*, const otswap::DistanceCut&)
+
 Grid and watershed, box
 ~~~~~~~~~~~~~~~~~~~~~~~
 
-.. doxygenfunction:: bitvf::boxGrid(const otswap::BoxLimits&, double, double)
+.. doxygenfunction:: bitvf::boxGrid(const otswap::BoxLimits&, double, double, bool)
 
 .. doxygenfunction:: bitvf::boxGrid(const otswap::Result&, std::optional<double>)
 
@@ -121,6 +127,8 @@ Pipeline, lightcone
 ~~~~~~~~~~~~~~~~~~~
 
 .. doxygenfunction:: bitvf::runLightcone
+
+.. doxygenfunction:: bitvf::runLightconeFromCartesian
 
 .. doxygenstruct:: bitvf::BitVFResult
    :members:
