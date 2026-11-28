@@ -611,7 +611,8 @@ int main ()
   }
 
   group("a lightcone result: sky columns and centreDC, inMask always, inCut only with a bounded cut, no inBox, "
-        "no MPS, ZCUTMIN, ZCUTMAX, DCUTMIN, DCUTMAX, NRANDUSE and MASKNSID in order");
+        "no MPS, ZCUTMIN, ZCUTMAX, DCUTMIN, DCUTMAX, NRANDUSE and MASKNSID in order; outsideCut names the "
+        "distance cut in a Cartesian run");
   {
     constexpr double kInf = std::numeric_limits<double>::infinity();
     const double cuts[5][2] = {{-kInf, kInf}, {0.2, kInf}, {-kInf, 0.9}, {0.2, 0.9}, {-kInf, kInf}};
@@ -695,6 +696,28 @@ int main ()
         keywords_are(file, keys("galaxies", "NOBJECTS", lc.nTracers), tag + " galaxies");
         std::remove(file.c_str());
       }
+    }
+
+    for (const bool cartesian : {false, true}) {
+      Result lc = r;
+      lc.geometry = otswap::Geometry::Lightcone;
+      lc.limits.reset();
+      lc.maskNside = 16;
+      lc.assignment->inBox.clear();
+      lc.assignment->inMask.assign(kN + kOut, 1);
+      lc.outsideCut.assign(kN + kOut, 0);
+      if (cartesian) {
+        lc.mpsProfile.distance = {100.};
+        lc.mpsProfile.mps = {3.};
+        lc.mpsProfile.count = {10};
+      }
+      const std::string file = temporary("lc_outside_cut.txt");
+      io::writeGalaxies(file, lc);
+      const std::vector<std::string> d = descriptions_of(file);
+      check(!d.empty() && d.back() == (cartesian ? "1 when moved outside the distance cut, excluded"
+                                                 : "1 when moved outside the redshift cut, excluded"),
+            std::string("outsideCut names the ") + (cartesian ? "distance" : "redshift") + " cut");
+      std::remove(file.c_str());
     }
 
     Result lc = r;

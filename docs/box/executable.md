@@ -132,7 +132,7 @@ An existing file is overwritten.
 cells of a box lattice, with no tracers, with
 {cpp:func}`bitvf::findVoidsBoxFromField`. It is built and installed with
 `bitvf` (`bin/bitvf-field`), and takes the same options and the same
-parameter-file syntax:
+parameter-file syntax, without the key `geometry`, which is an error here:
 
 ```
 bitvf-field <parameter-file>

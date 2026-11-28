@@ -20,9 +20,16 @@ every function in full.
 | any field at the centres of a box lattice, with no tracers | {cpp:func}`bitvf::findVoidsBoxFromField` | {py:func}`bitvf.find_voids_box_from_field` |
 | a field on a grid, split into basins only | {cpp:func}`bitvf::watershedBox` | {py:func}`bitvf.watershed_box` |
 | a grid to share among several searches | {cpp:func}`bitvf::boxGrid` | {py:func}`bitvf.box_grid` |
-The pipeline is the simplest start. Calling otswap and the search
-separately keeps the reconstruction, so that it can be written, or searched
-again with other parameters without being computed again. The [box
+The pipeline is the simplest start. Its randoms are optional: given,
+they must number at least the realizations times the tracers inside the
+box, and those outside it are dropped (wrapped into it in a periodic box);
+without them, bitvf draws them uniformly in the box. They serve the
+reconstructions only; the search takes none. With `keepReconstructions`
+(Python `keep_reconstructions`), the pipeline also keeps otswap's results
+and the corrected catalogue, to write with otswap's writers. Calling otswap
+and the search separately keeps the reconstruction as well, so that it can
+be written, or searched again with other parameters without being computed
+again. The [box
 examples](examples.md) show both, and the [box
 executables](executable.md) run them from a parameter file.
 
@@ -193,8 +200,9 @@ space.
 
 ## Smoothing
 
-`Config::smoothing` (Python `smoothing`) sets the width of the Gaussian
-and its unit, mps (the default) or coordinate units; 1 mps, the default, is
+`Config::smoothing` (Python `smoothing`) holds `sigma`, the width of the
+Gaussian, and `unit`, mps (`LengthUnit::Mps`, Python `LengthUnit.MPS`, the
+default) or coordinate units (`Coordinate`, Python `COORDINATE`); 1 mps, the default, is
 a reasonable start, and a width of 0 turns the smoothing off. In a box, each
 cell takes the mean of the cells within 3.5 widths along each axis, a cube
 rather than a sphere.
@@ -261,7 +269,8 @@ The [box file formats](formats.md) page lists every column and keyword.
 ```
 
 A box pipeline given no randoms draws them uniformly in the box, as many as
-the realizations times the tracers inside it, from a seed derived from the
+the realizations times the tracers inside it (every tracer in a periodic
+box), from a seed derived from the
 reconstruction's, recorded in `Result::randomSeed` (Python `random_seed`)
 and in the files as `RANDSEED`.
 

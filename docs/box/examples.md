@@ -41,7 +41,7 @@ then `output/voids_box.dat`, `output/overdense_basins_box.dat` and
 `output/galaxies_box.dat`; their columns and keywords are on the [file
 formats](formats.md) page. {repo-file}`examples/executable/box_search.ini`
 searches the displacement file with the `bitvf` executable and writes the
-same three files; copy `displacement_box.dat` to
+same three files, into `examples/executable/output/box`; copy `displacement_box.dat` to
 `examples/executable/output` first, as its comment says.
 
 ::::{tab-set}

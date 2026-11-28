@@ -7,6 +7,20 @@
 - Requires otswap 0.4 (and through it meshsearch 0.3); the Python package
   depends on `otswap >= 0.4, < 0.5`.
 - The CMake build asks for Python 3.10 or later, as the package does.
+- otswap 0.4 has breaking changes of its own: read its changelog before
+  upgrading code that calls otswap directly. Programs and Python modules
+  built against bitvf 0.1.0 must be rebuilt, since several public structs
+  gain members.
+
+### Compatibility
+
+- Searches and pipelines on sky lightcones and non-periodic boxes give the
+  same results as 0.1.0 for the same inputs and configuration.
+- Parameter files written for 0.1.0 run unchanged: the new keys are
+  optional (`lightcone_input` defaults to `sky`, `periodic` to false).
+- Lightcone void and overdense files gain the column `centreDC` after
+  `centreRed`, so the columns from `centreX` on move one place: read
+  columns by name, or update their indices.
 
 ### Lightcone catalogues in Cartesian coordinates
 
@@ -14,14 +28,12 @@
   `run_lightcone_from_cartesian`): `runLightcone` from Cartesian tracers and
   randoms, the observer at the origin, with a distance cut; the distance
   table is optional, required only for the correction of redshift-space
-  distortions. The mps profile is measured in bins of comoving distance, so
-  a catalogue run here and in sky coordinates through `runLightcone` gives
-  statistically equivalent voids, not identical ones; use the sky functions
-  to reproduce a sky run exactly.
-- `findVoidsLightconeFromCartesian` (C++) needs no distance table: the table
-  is an optional pointer after the configuration, required only with a
-  profile in redshift, and the redshift cut is replaced by an
-  `otswap::DistanceCut` (`Result::distanceCut`,
+  distortions. The mps profile is measured in bins of comoving distance;
+  the lightcone guide explains how its voids compare with a sky run's.
+- `findVoidsLightconeFromCartesian` (C++) changes signature and needs no
+  distance table: the table moves from before the mps profile to an
+  optional pointer after the configuration, required only with a profile in
+  redshift, and the redshift cut is replaced by an `otswap::DistanceCut` (`Result::distanceCut`,
   `Counts::tracersOutsideDistanceCut`, `randomsOutsideDistanceCut`). Points
   are located by `pointToSky`, so rows beyond the table are accepted with a
   profile in distance. Without a table, output redshifts are NaN.
@@ -34,7 +46,9 @@
   comoving distance of the centre from the observer, written as the column
   `centreDC` after `centreRed` in the lightcone void and overdense files.
 - Python mirrors the C++ Cartesian API: `find_voids_lightcone_from_cartesian`
-  takes `distance_cut` and an optional `distances`, or an `otswap.Result`;
+  takes `distance_cut` in place of the removed `redshift_cut`, and an
+  optional `distances`, or an `otswap.Result`; a search that cut in redshift
+  now gives the equivalent bounds in comoving distance;
   new `lightcone_grid_from_cartesian`; `Result.distance_cut`,
   `Counts.tracers_outside_distance_cut`, `randoms_outside_distance_cut`;
   `mps_profile` returns a profile in distance instead of None.
@@ -89,8 +103,12 @@
   accepted.
 - `periodic = true` runs a box pipeline in a periodic box, with `box_min`
   and `box_max`.
-- `mesh_cellsize` defaults to 3, otswap 0.4's default; the results do not
-  change.
+- `mesh_cellsize` defaults to 3, as otswap 0.4's `Config::cellSize`
+  (Python `cell_size`), which C++ and Python runs also take by default; the
+  results do not change.
+- With `lightcone_input = cartesian`, `units`, `z_min` and `z_max` are
+  errors, and the `.distances` twin of a displacement file is written only
+  when the cosmology is given.
 
 ### Examples and documentation
 

@@ -43,7 +43,9 @@ pip install bitvf
 ```
 
 installs the Python package, with otswap. From a clone, `pip install .`
-builds the package from source, with the requirements below.
+builds the package from source, with the requirements below. The C++
+library and the `bitvf` and `bitvf-field` executables, which run from a
+parameter file, are not in the pip package: build them from source (below).
 
 ## A first run
 

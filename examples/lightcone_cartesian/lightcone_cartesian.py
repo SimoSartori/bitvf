@@ -90,7 +90,7 @@ def main():
     # The tracers and randoms whose comoving distance from the origin lies
     # outside this closed range, in coordinate units, are left out: the
     # randoms are removed, and the tracers keep their row, flagged. The
-    # catalogue spans 2126 to 2500 Mpc/h. None cuts nothing
+    # catalogue spans 2125 to 2500 Mpc/h. None cuts nothing
     cut = (2200.0, 2450.0)
 
     # The void search, on every pass: the default smoothing of 1 mps and the

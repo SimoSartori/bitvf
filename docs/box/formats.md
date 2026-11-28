@@ -69,7 +69,10 @@ After the common keywords, the record of the grid: `LOWERX`, `LOWERY`,
 `LOWERZ`, `UPPERX`, `UPPERY`, `UPPERZ` and `CELLSIDE`, in coordinate units,
 and `NCELLX`, `NCELLY`, `NCELLZ`. With `MPS`, `CELLSIZE` and `PERIODIC` they
 hold every value that defines the cells, so the grid read back is the same,
-bit for bit, and can be reused by another search. In a periodic box, `LOWER*`
+bit for bit, and can be reused by another search. Outside a periodic box,
+`LOWER*` and `UPPER*` are the box (the limits, or the bounding box of the
+tracers and their displacement ends) padded by 0.1 mps on each side and
+placed in the cells, so the grid extends beyond the box. In a periodic box, `LOWER*`
 and `UPPER*` are the box limits, the cell counts may differ per axis, and
 `CELLSIZE` is the size used, `CELLSIDE` over `MPS`.
 

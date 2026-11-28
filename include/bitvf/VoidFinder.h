@@ -741,12 +741,14 @@ namespace bitvf {
     std::size_t tracersOutsideGrid = 0;
 
     /// Real-space pass of a lightcone pipeline with redshift-space
-    /// correction: corrected, but moved outside the redshift cut, and
-    /// excluded (Result::outsideCut).
+    /// correction: corrected, but moved outside the redshift cut (the
+    /// distance cut in runLightconeFromCartesian), and excluded
+    /// (Result::outsideCut).
     std::size_t tracersOutsideCut = 0;
 
     /// Lightcone: N_r of delta2Mps, the randoms the search reads: kept by
-    /// the mask and the redshift cut, and inside the grid. 0 in a box.
+    /// the mask and the redshift cut (the distance cut in a Cartesian
+    /// search), and inside the grid. 0 in a box.
     std::size_t randoms = 0;
 
     /// Lightcone: tracers on unobserved pixels of the mask, and so skipped
@@ -841,8 +843,9 @@ namespace bitvf {
     std::vector<std::int64_t> ids;
 
     /// The seed bitvf derived and used to draw the randoms of a box
-    /// pipeline given none, which alone reproduces them; empty when bitvf
-    /// drew no randoms.
+    /// pipeline given none, or the redshifts (distances, from Cartesian
+    /// positions) of the resampled randoms of a lightcone pipeline's second
+    /// pass, which alone reproduces them; empty when bitvf drew no randoms.
     std::optional<unsigned> randomSeed;
 
     /// The voids.
@@ -874,7 +877,7 @@ namespace bitvf {
 
     /// Real-space pass of a lightcone pipeline with redshift-space
     /// correction: 1 for a tracer the correction moved outside the
-    /// redshift cut, excluded from the second reconstruction and from this
+    /// redshift cut (the distance cut in runLightconeFromCartesian), excluded from the second reconstruction and from this
     /// search, row kept. Flat, [tracer]; empty elsewhere, which reads as
     /// all 0. A tracer carries at most one of uncorrected, outsideCut and
     /// outsideGrid, checked in that order.

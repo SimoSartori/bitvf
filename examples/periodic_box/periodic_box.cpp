@@ -98,7 +98,7 @@ int main (int argc, char** argv)
 
     // The box is periodic: the limits are required, each side an integer
     // multiple of the shortest, and the mean particle separation follows
-    // from their volume and the halos inside it. The limits are closed: a
+    // from their volume and the number of halos. The limits are closed: a
     // halo on an upper face stays there, and one outside the limits would
     // be wrapped into the box and counted in Counts::tracersWrapped
     config.limits = otswap::BoxLimits{{0., 0., 0.}, {1000., 1000., 1000.}};
