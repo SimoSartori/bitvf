@@ -178,6 +178,7 @@ def assert_same_result(r, out, prefix=""):
     assert r.n_realizations == values[p + "n_realizations"]
     assert same_double(r.mps, values[p + "mps"])
     assert (0 if r.random_seed is None else r.random_seed + 1) == values[p + "random_seed"]
+    assert (0 if r.seed is None else r.seed + 1) == values[p + "seed"]
     cell = r.config.divergence_cell_size
     assert same_double(cell, values[p + "cell_size"]) if cell is not None else np.isnan(values[p + "cell_size"])
     assert (r.limits is not None) == bool(values[p + "has_limits"])
@@ -430,6 +431,7 @@ def test_run_box(tmp_path, capsys, verbosity):
     assert np.asarray(r.reconstruction.displacement).tobytes() == \
         Path(f"{out}.reconstruction.displacement").read_bytes()
     assert r.voids.random_seed == 99 + 1299709
+    assert r.seed == 99 and r.voids.seed == 99 and r.reconstruction.config.seed == 99
 
 
 @needs_cpp
@@ -471,18 +473,19 @@ def test_run_box_periodic_with_correction(tmp_path, capsys):
                        correction=otswap.CorrectionConfig(verbosity="normal"))
     config = bitvf.BoxConfig(ot=otswap.Config(n_realizations=2, seed=17, verbosity="normal"),
                              limits=((0.0, 0.0, 0.0), (100.0, 100.0, 100.0)), periodic=True, rsd=rsd,
-                             voids=kept("normal"))
+                             voids=kept("normal"), keep_reconstructions=True)
     assert config.periodic and "periodic=True" in repr(config) and config != bitvf.BoxConfig(limits=config.limits)
     r = bitvf.run_box(tracers, config=config, distances=table)
     printed = capsys.readouterr().out
     out = run_cpp(tmp_path, "run", {"tracers": tracers, "box": np.array([0.0, 0.0, 0.0, 100.0, 100.0, 100.0])},
-                  n_realizations=2, seed=17, periodic=1, axis=2, redshift=0.5, bias=1.5, rsd_sigma=8.0, zspace=1,
+                  n_realizations=2, seed=17, periodic=1, keep_reconstructions=1, axis=2, redshift=0.5, bias=1.5, rsd_sigma=8.0, zspace=1,
                   omega_m=0.31, h=0.68, z_max=2.0, **config_params(config.voids))
     assert_same_result(r.voids, out, "voids")
     assert_same_result(r.zspace_voids, out, "zspace")
     assert_same_report(printed, out)
     assert r.voids.periodic and r.zspace_voids.periodic
-    assert r.voids.counts.tracers_wrapped == wrapped == r.zspace_voids.counts.tracers_wrapped
+    assert r.zspace_voids.counts.tracers_wrapped == wrapped
+    assert r.voids.counts.tracers_wrapped == r.reconstruction.selection.tracers_wrapped
     assert r.voids.counts.tracers_outside_box == 0 and r.voids.counts.tracers_outside_grid == 0
     assert r.voids.assignment.in_box.all()
 

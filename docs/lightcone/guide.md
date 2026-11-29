@@ -64,8 +64,10 @@ expected counts of `delta2Mps`, which are less noisy with more randoms.
 
 **Mask.** An `otswap::Mask` (Python `otswap.Mask`): a full-sky HEALPix map
 of the footprint, in RING or NESTED order, read from a FITS file, also
-gzip-compressed, or built from an array; a pixel is observed when its value
-is greater than 0. Tracers and randoms on unobserved pixels are left out,
+gzip-compressed, or built from an array of 12 NSIDE² values, one per pixel,
+with `otswap::Mask(values, ordering)` in C++ and
+`otswap.Mask.from_array(values, nest=False)` in Python; a pixel is observed
+when its value is greater than 0. Tracers and randoms on unobserved pixels are left out,
 and so is every cell of the grid whose centre falls on one. Give the search
 the mask of the reconstruction, or a stricter one.
 
@@ -95,7 +97,9 @@ the randoms of the second pass as x, y, z in coordinate units: flat
 placed on the sky by otswap's `pointToSky` (Python `otswap.point_to_sky`):
 its comoving distance, right ascension and declination decide the mask, the
 cut and its cell, as the redshift and the angles do for a catalogue on the
-sky. No point may lie at the origin.
+sky. No point may lie at the origin. The mask is required in every
+Cartesian function, as on the sky: for a mock that covers the whole sky,
+build one from an array of ones.
 
 Four things change with respect to the sky functions.
 

@@ -140,8 +140,7 @@ def main():
 
     corrected, zspace = run.voids, run.zspace_voids
 
-    print(f"Halos left out of the second pass: {corrected.counts.tracers_uncorrected} uncorrected, "
-          f"{corrected.counts.tracers_outside_grid} moved outside the grid")
+    print(f"Halos left out of the second pass, uncorrected: {corrected.counts.tracers_uncorrected}")
     print(f"Voids in redshift space: {zspace.voids.n_basins}")
     print(f"Voids after the correction: {corrected.voids.n_basins}")
 

@@ -21,6 +21,8 @@
 - Lightcone void and overdense files gain the column `centreDC` after
   `centreRed`, so the columns from `centreX` on move one place: read
   columns by name, or update their indices.
+- The files of a search on an otswap result, and so of every pipeline
+  pass, gain the keyword `SEED`.
 
 ### Lightcone catalogues in Cartesian coordinates
 
@@ -78,14 +80,27 @@
   does, instead of skipping them (`findVoidsBox`,
   `findVoidsBoxFromDivergence` on a periodic grid); new
   `Counts::tracersWrapped` (Python `tracers_wrapped`), from otswap's count
-  for a reconstruction; the report's box line reads "wrapped <w> of <N>
-  tracers into the periodic box …".
+  for a reconstruction (in the real-space pass of a pipeline, the second
+  reconstruction's, as the report prints it); the report's box line reads
+  "wrapped <w> of <N> tracers into the periodic box …".
 - `BoxConfig::periodic` (Python `BoxConfig.periodic`): `runBox` in a
   periodic box, limits required; with the correction the second pass
   reuses the first grid and no tracer leaves it.
 
+### Seed
+
+- New `BitVFResult::seed` (Python `BitVFResult.seed`): the seed of the
+  pipeline's reconstructions, `config.ot.seed` or the one drawn at the
+  start of the run when it is 0, so that a run with seed 0 can be repeated.
+- New `Result::seed` (Python `Result.seed`): the seed of the reconstruction
+  searched, from `otswap::Result::config`; set by every search on an otswap
+  result, every pass of a pipeline included, `None` in a search from
+  arrays, a divergence grid or a field.
+
 ### Files
 
+- Every file of a result with a seed writes it as `SEED`, before
+  `RANDSEED`.
 - Box files write `PERIODIC = 1` for a periodic box, and `readDivergence`
   reads it.
 - Divergence files hold an mps profile in distance with otswap 0.4's names

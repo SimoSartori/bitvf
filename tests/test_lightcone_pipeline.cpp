@@ -582,7 +582,7 @@ int main ()
     std::ostringstream tooFew;
     tooFew << "the external randoms leave " << fewKept << " of the " << needed
            << " needed (the number of realizations times the " << ref.pass.rows.size()
-           << " tracers the mask keeps): of 5 given, 0 lie on unobserved pixels and ";
+           << " tracers kept after the correction): of 5 given, 0 lie on unobserved pixels and ";
     run_external(few, message, otswap::Verbosity::Silent);
     check(message.find(tooFew.str()) == 0 && message.find("(removed by the reconstruction), and ") != std::string::npos &&
           message.find(" outside the first pass's grid") != std::string::npos,
@@ -652,6 +652,8 @@ int main ()
       const bool resample = mode == SecondPassRandoms::Resample;
       check(r.randomSeed.has_value() == resample && (!resample || *r.randomSeed == 7u + 104729u),
             "only a Resample run records the seed of its randoms");
+      check(run.seed == 7u && r.seed == 7u && run.reconstruction->config.seed == 7u,
+            "the reconstruction seed recorded in every mode");
 
       const BitVFResult lean = run_mode(mode, false);
       check(!lean.voids.assignment && !lean.voids.divergence && !lean.reconstruction && !lean.zspaceReconstruction &&

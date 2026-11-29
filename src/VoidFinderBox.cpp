@@ -315,6 +315,7 @@ bitvf::Result bitvf::findVoidsBox (const otswap::Result& reconstruction,
 
   Result result = search_box(search, config, grid,
                              reconstruction.selection.boxLimits ? "the box limits" : "the reconstruction's box", report);
+  result.seed = reconstruction.config.seed;
   report_call(report, "findVoidsBox", result, true);
   return result;
 }

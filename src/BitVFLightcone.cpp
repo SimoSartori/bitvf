@@ -374,6 +374,7 @@ bitvf::BitVFResult bitvf::runLightcone (const std::vector<double>& tracersSky, c
   first.ids = ids;
 
   BitVFResult out;
+  out.seed = ot.seed;
   if (!config.rsd) {
     out.voids = findVoidsLightcone(first, randomsSky, mask, config.voids);
     if (config.keepReconstructions) out.reconstruction = std::move(first);
@@ -429,7 +430,7 @@ bitvf::BitVFResult bitvf::runLightcone (const std::vector<double>& tracersSky, c
       if (inside.size() < needed)
         throw Error("the external randoms leave " + std::to_string(inside.size()) + " of the " +
                     std::to_string(needed) + " needed (the number of realizations times the " +
-                    std::to_string(pass.rows.size()) + " tracers the mask keeps): of " +
+                    std::to_string(pass.rows.size()) + " tracers kept after the correction): of " +
                     std::to_string(external.nGiven) + " given, " + std::to_string(external.outsideMask) +
                     " lie on unobserved pixels and " + std::to_string(external.outsideCut) +
                     " outside the redshift cut (removed by the reconstruction), and " +
@@ -509,6 +510,7 @@ bitvf::BitVFResult bitvf::runLightconeFromCartesian (const std::vector<double>& 
   first.ids = ids;
 
   BitVFResult out;
+  out.seed = ot.seed;
   if (!config.rsd) {
     out.voids = findVoidsLightconeFromCartesian(first, randoms, mask, config.voids);
     if (config.keepReconstructions) out.reconstruction = std::move(first);
@@ -564,7 +566,7 @@ bitvf::BitVFResult bitvf::runLightconeFromCartesian (const std::vector<double>& 
       if (inside.size() < needed)
         throw Error("the external randoms leave " + std::to_string(inside.size()) + " of the " +
                     std::to_string(needed) + " needed (the number of realizations times the " +
-                    std::to_string(pass.rows.size()) + " tracers the mask keeps): of " +
+                    std::to_string(pass.rows.size()) + " tracers kept after the correction): of " +
                     std::to_string(external.nGiven) + " given, " + std::to_string(external.outsideMask) +
                     " lie on unobserved pixels and " + std::to_string(external.outsideCut) +
                     " outside the distance cut (removed by the reconstruction), and " +

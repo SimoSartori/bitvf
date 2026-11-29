@@ -55,6 +55,7 @@
  *    coordinate;
  *  - CELLSIZE, the divergence cell size used, in units of the mps;
  *  - MPS, the mean particle separation, in coordinate units (a box);
+ *  - SEED, Result::seed, when set;
  *  - RANDSEED, Result::randomSeed, when set;
  *  - a lightcone: ZCUTMIN and ZCUTMAX, the bounds of Result::redshiftCut,
  *    then DCUTMIN and DCUTMAX, those of Result::distanceCut, each only
@@ -126,7 +127,7 @@ namespace bitvf::io {
    *  @brief Write the voids, one row per void (Result::voids).
    *
    *  Columns: index (K); in a lightcone centreRA and centreDec, in
-   *  degrees, centreRed (NaN without a distance table) and centreDC, the
+   *  degrees, centreRed (NaN without a distance table, or outside it) and centreDC, the
    *  comoving distance of the centre from the observer in coordinate
    *  units (BasinCatalog::centreDistance); centreX, centreY, centreZ, in coordinate
    *  units; radius, radiusExt, in coordinate units; deltaAv; delta2Mps; edgeFlag

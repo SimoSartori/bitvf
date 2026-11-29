@@ -242,6 +242,7 @@ namespace {
     first.ids = ids;
 
     BitVFResult out;
+    out.seed = ot.seed;
     if (!config.rsd) {
       out.voids = findVoidsBox(first, config.voids);
       out.voids.randomSeed = randomSeed;
@@ -311,7 +312,6 @@ namespace {
       out.voids.randomSeed = randomSeed;
       map_back(out.voids, rows, N, ids, std::move(uncorrected), std::move(outsideGrid), firstOutsideBox, nUncorrected,
                nOutsideGrid);
-      out.voids.counts.tracersWrapped = first.selection.tracersWrapped;
 
       if (config.keepReconstructions) {
         out.reconstruction = std::move(second);

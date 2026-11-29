@@ -157,6 +157,8 @@ namespace {
       if (!lightcone)
         k.push_back({"MPS", number(result.mps), "mean particle separation, in coordinate units"});
     }
+    if (result.seed)
+      k.push_back({"SEED", std::to_string(*result.seed), "seed of the reconstruction searched"});
     if (result.randomSeed)
       k.push_back({"RANDSEED", std::to_string(*result.randomSeed), "seed of the randoms bitvf drew"});
     if (lightcone) {
@@ -321,7 +323,7 @@ namespace {
            [&grid] (std::size_t c) { return grid.centreSky[3*c] * kDegrees; }),
       real("cellDec", "declination of the cell centre, in degrees",
            [&grid] (std::size_t c) { return grid.centreSky[3*c+1] * kDegrees; }),
-      real("cellRed", "redshift of the cell centre, NaN without a distance table", [&grid] (std::size_t c) { return grid.centreSky[3*c+2]; }),
+      real("cellRed", "redshift of the cell centre, NaN outside or without a distance table", [&grid] (std::size_t c) { return grid.centreSky[3*c+2]; }),
       real("cellDist", "comoving distance of the cell centre, in coordinate units",
            [&cells] (std::size_t c) {
              return cells.cellDistanceMin[c] == 0. ? 0. : (cells.cellDistanceMin[c] + cells.cellDistanceMax[c]) / 2.;
@@ -427,7 +429,7 @@ namespace {
                              [&cat] (std::size_t b) { return cat.centreSky[3*b] * kDegrees; }));
       sources.push_back(real("centreDec", "declination of the centre, in degrees",
                              [&cat] (std::size_t b) { return cat.centreSky[3*b+1] * kDegrees; }));
-      sources.push_back(real("centreRed", "redshift of the centre, NaN without a distance table",
+      sources.push_back(real("centreRed", "redshift of the centre, NaN outside or without a distance table",
                              [&cat] (std::size_t b) { return cat.centreSky[3*b+2]; }));
       sources.push_back(real("centreDC", "comoving distance of the centre from the observer, coordinate units",
                              [&cat] (std::size_t b) { return cat.centreDistance[b]; }));
@@ -620,10 +622,10 @@ void bitvf::io::writeDivergence (const std::string& file, const Result& result)
   static const char* const axis[3] = {"X", "Y", "Z"};
   for (int c = 0; c < 3; ++c)
     k.push_back({std::string("LOWER") + axis[c], number(grid.lower[c]),
-                 std::string(field ? "grid" : "padded box") + ", lower " + (char)('x' + c) + ", coordinate units"});
+                 std::string(field ? "grid" : grid.periodic ? "box" : "padded box") + ", lower " + (char)('x' + c) + ", coordinate units"});
   for (int c = 0; c < 3; ++c)
     k.push_back({std::string("UPPER") + axis[c], number(grid.upper[c]),
-                 std::string(field ? "grid" : "padded box") + ", upper " + (char)('x' + c) + ", coordinate units"});
+                 std::string(field ? "grid" : grid.periodic ? "box" : "padded box") + ", upper " + (char)('x' + c) + ", coordinate units"});
   k.push_back({"CELLSIDE", number(grid.cellSize), "cell side, in coordinate units"});
   for (int c = 0; c < 3; ++c)
     k.push_back({std::string("NCELL") + axis[c], std::to_string(grid.nCellsAxis[c]),

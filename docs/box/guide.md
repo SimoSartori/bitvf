@@ -247,7 +247,18 @@ name.
 `edgeFlag` marks the basins that touch the faces of the grid: 1 when only
 the extended basin does, 2 when the core does. The flow is not known beyond
 the faces, so for statistics that need whole voids keep those with
-`edgeFlag` 0, or 0 and 1. In a periodic box it is always 0. With `keepDivergence`, the smoothed weight of
+`edgeFlag` 0, or 0 and 1. In a periodic box it is always 0.
+
+In a box that is not periodic, `delta2Mps` counts the tracers in a sphere
+of radius 2 mps against the mean density times the whole sphere's volume,
+with no randoms to correct for the part of the sphere outside the box, so it
+is biased low for voids near the faces. `edgeFlag` does not mark every such
+void: it looks at the basin's cells, not at the sphere, so a void whose
+sphere crosses a face while its basin does not reach it has `edgeFlag` 0.
+Where `delta2Mps` matters, keep the voids whose centre lies more than 2 mps
+from every face.
+
+With `keepDivergence`, the smoothed weight of
 each cell (`weightSmoothed`, Python `weight_smoothed`) shows how much of
 its smoothed divergence comes from displacements: near 0, it comes mostly
 from cells that no displacement reached, and should be read with care.

@@ -45,6 +45,7 @@ followed, in a lightcone, by:
 
 | Keyword | Value |
 |---|---|
+| `SEED` | the seed of the reconstruction searched (`Result::seed`), when the search ran on an otswap result, as every pass of a pipeline does |
 | `RANDSEED` | the seed of the randoms bitvf drew, when it drew them: the redshifts of the resampled randoms of a second pass (their distances in a run from Cartesian positions) |
 | `ZCUTMIN`, `ZCUTMAX` | the bounds of the redshift cut of the search, each only when finite |
 | `DCUTMIN`, `DCUTMAX` | the bounds of the distance cut of a search from Cartesian positions, in coordinate units, each only when finite |

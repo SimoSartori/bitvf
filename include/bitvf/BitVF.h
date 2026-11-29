@@ -92,7 +92,9 @@ namespace bitvf {
     /// The reconstruction, used for both reconstructions of a run with
     /// correction, with the same seed. A seed of 0 is replaced by one
     /// drawn from std::random_device before the first reconstruction, and
-    /// both use it; otswap::Result::config records it.
+    /// both use it; otswap::Result::config, BitVFResult::seed and
+    /// Result::seed of every pass record it, and bitvf's files write it as
+    /// SEED.
     otswap::Config ot;
 
     /// The box of the run, given to otswap::reconstructBox as limits on
@@ -178,7 +180,9 @@ namespace bitvf {
     /// The reconstruction, used for both reconstructions of a run with
     /// correction, with the same seed. A seed of 0 is replaced by one
     /// drawn from std::random_device before the first reconstruction, and
-    /// both use it; otswap::Result::config records it.
+    /// both use it; otswap::Result::config, BitVFResult::seed and
+    /// Result::seed of every pass record it, and bitvf's files write it as
+    /// SEED.
     otswap::Config ot;
 
     /// The redshift bins of the mps(z) profile of each reconstruction
@@ -220,6 +224,12 @@ namespace bitvf {
    *  of threads.
    */
   struct BitVFResult {
+
+    /// The seed of both reconstructions: config.ot.seed, or the one drawn
+    /// at the start of the run when it is 0. Result::seed of every pass
+    /// holds it too, and the voids files write it as the keyword SEED; with
+    /// the inputs and the configuration, it repeats the run.
+    unsigned seed = 0;
 
     /// The voids of the run: of the real-space pass with a correction, of
     /// the only pass without. Its per-tracer columns have one row per input tracer, in input order.
@@ -287,7 +297,8 @@ namespace bitvf {
    *  hi, std::nextafter(hi, lo), with no further draw, so every random lies
    *  inside the box and the sequence of outputs is unchanged. s alone
    *  reproduces the randoms. They are given to otswap as given randoms;
-   *  otswap's displacement files record config.ot.seed in SEED.
+   *  otswap's displacement files and bitvf's record the reconstruction's
+   *  seed in SEED.
    *
    *  @par Identity
    *  ids are the tracers' identity: empty means the rows received. They go

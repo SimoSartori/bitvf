@@ -1528,6 +1528,11 @@ NB_MODULE(_bitvf, m)
         return nb::int_(*r.randomSeed);
       }, "The seed of the randoms bitvf drew in a box pipeline, or of the resampled randoms of a lightcone "
          "pipeline's second pass; None when it drew none.")
+    .def_prop_ro("seed", [] (const bitvf::Result& r) -> nb::object {
+        if (!r.seed) return nb::none();
+        return nb::int_(*r.seed);
+      }, "The seed of the reconstruction searched, written as SEED; None in a search from arrays, a divergence "
+         "grid or a field.")
     .def_prop_ro("voids", [] (ResultHandle self) {
         return part_of(nb::cast(nb::cast<bitvf::Result&>(self).voids, nb::rv_policy::reference_internal, self), self);
       }, "The voids.")
@@ -1618,6 +1623,8 @@ NB_MODULE(_bitvf, m)
 
   nb::class_<bitvf::BitVFResult>(m, "BitVFResult", nb::is_weak_referenceable(),
       "Output of run_box and run_lightcone. Read-only. Its otswap results are otswap's own types.")
+    .def_ro("seed", &bitvf::BitVFResult::seed,
+            "The seed of both reconstructions, the one drawn at the start of the run when 0 was given.")
     .def_prop_ro("voids", [] (PipelineHandle self) {
         return part_of(nb::cast(nb::cast<bitvf::BitVFResult&>(self).voids, nb::rv_policy::reference_internal, self),
                        self);

@@ -169,8 +169,8 @@ int main (int argc, char** argv)
     const bitvf::Result& corrected = run.voids;
     const bitvf::Result& zspace = *run.zspaceVoids;
 
-    std::cout << "Halos left out of the second pass: " << corrected.counts.tracersUncorrected
-              << " uncorrected, " << corrected.counts.tracersOutsideGrid << " moved outside the grid" << std::endl;
+    std::cout << "Halos left out of the second pass, uncorrected: " << corrected.counts.tracersUncorrected
+              << std::endl;
     std::cout << "Voids in redshift space: " << zspace.voids.nBasins << std::endl;
     std::cout << "Voids after the correction: " << corrected.voids.nBasins << std::endl;
 

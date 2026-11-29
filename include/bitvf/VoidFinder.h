@@ -378,7 +378,10 @@ namespace bitvf {
     /// a box, n_t over its volume, divided by the mean density mps^-3,
     /// minus 1, with n_t the tracers the search reads (inside the limits
     /// and the reused grid) in the sphere, with minimum-image distances in
-    /// a periodic box. In a lightcone, within 2 mps(z)
+    /// a periodic box. In a box that is not periodic it is biased low near
+    /// the faces, where part of the sphere lies outside the box; where it
+    /// matters, keep the voids whose centre is more than 2 mps from every
+    /// face (edgeFlag does not mark all of them). In a lightcone, within 2 mps(z)
     /// at the centre's redshift, n_t / (n_r N_t / N_r) - 1, with n_t and
     /// n_r the tracers and randoms in the sphere and N_t / N_r one ratio of
     /// the tracers to the randoms over the whole search (Counts::randoms);
@@ -731,8 +734,10 @@ namespace bitvf {
     /// Periodic box: outside the limits, and wrapped into them by a whole
     /// number of periods per axis, then read as the others (their
     /// displacements unchanged). From a reconstruction, the count of
-    /// otswap::SelectionCounts::tracersWrapped. 0 in a box that is not
-    /// periodic and in a lightcone.
+    /// otswap::SelectionCounts::tracersWrapped. In the real-space pass of a
+    /// pipeline, the second reconstruction's: the corrected tracers it
+    /// wrapped, as the report prints. 0 in a box that is not periodic and in
+    /// a lightcone.
     std::size_t tracersWrapped = 0;
 
     /// Reused grid: outside it, and excluded (Result::outsideGrid). In the
@@ -847,6 +852,14 @@ namespace bitvf {
     /// positions) of the resampled randoms of a lightcone pipeline's second
     /// pass, which alone reproduces them; empty when bitvf drew no randoms.
     std::optional<unsigned> randomSeed;
+
+    /// The seed of the reconstruction searched, its
+    /// otswap::Result::config.seed: in a pipeline run, the one used, drawn
+    /// at the start of the run when 0 was given, the same in every pass.
+    /// Set by every search on an otswap::Result; empty in a search from
+    /// arrays, a divergence grid or a field. With the inputs and the
+    /// configuration, it repeats the reconstruction.
+    std::optional<unsigned> seed;
 
     /// The voids.
     BasinCatalog voids;

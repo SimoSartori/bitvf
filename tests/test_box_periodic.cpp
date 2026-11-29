@@ -385,11 +385,14 @@ int main ()
     std::size_t nMoved = 0;
     const std::vector<double> outside = moved_out(nMoved);
     const otswap::DistanceTable distances(0.3, 0.7);
-    const BitVFResult run = runBox(outside, {}, distances, run_config());
+    BoxConfig kept = run_config();
+    kept.keepReconstructions = true;
+    const BitVFResult run = runBox(outside, {}, distances, kept);
     check(run.voids.periodic && run.zspaceVoids->periodic && run.voids.divergence->periodic,
           "both passes search a periodic box");
-    check(run.voids.counts.tracersWrapped == nMoved && run.zspaceVoids->counts.tracersWrapped == nMoved,
-          "both passes count the input rows wrapped");
+    check(run.zspaceVoids->counts.tracersWrapped == nMoved &&
+          run.voids.counts.tracersWrapped == run.reconstruction->selection.tracersWrapped,
+          "each pass counts the tracers its own reconstruction wrapped");
     check(run.voids.counts.tracersOutsideBox == 0 && run.voids.counts.tracersOutsideGrid == 0,
           "no tracer is outside the box or the grid");
     BoxConfig plain = run_config();
