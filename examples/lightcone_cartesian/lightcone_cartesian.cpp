@@ -12,16 +12,20 @@
   of right ascension, declination and redshift. Its tracers and randoms
   are those of the lightcone and full_recons_lightcone examples,
   converted to Cartesian coordinates with the same cosmology by
-  otswap::toCartesian, and it runs three searches on them:
+  otswap::toCartesian, and it runs five searches on them:
 
   1. the whole pipeline with the correction of redshift-space
      distortions, which needs a distance table: the growth rate f and the
      bias b(z) are taken at the redshift of each tracer, which the table
      gives from its distance;
-  2. the pipeline without a distance table, which needs no cosmology
+  2. a search of that pipeline's redshift-space reconstruction, kept in
+     memory, which can be searched again with other parameters;
+  3. the pipeline without a distance table, which needs no cosmology
      when no correction is made;
-  3. a search on displacements given as arrays, as when they were
-     computed elsewhere.
+  4. a search of the mean displacements of the third, written to a file
+     and read back, as when they were made in another run;
+  5. a search of the same displacements given as arrays, as when they
+     were computed elsewhere.
 
   Without redshifts the mean particle separation (mps) is a function of
   the comoving distance from the origin, measured in uniform bins in
@@ -143,7 +147,9 @@ int main (int argc, char** argv)
     // the best value depends on the sample and should be checked in each
     // analysis. Resample, the default, gives the randoms of the second
     // reconstruction the distance distribution of the corrected tracers.
-    // zspaceVoids also searches the redshift-space pass
+    // zspaceVoids also searches the redshift-space pass, and
+    // keepReconstructions keeps the otswap results, one of which the next
+    // step searches again
     bitvf::LightconeRsd rsd;
     rsd.bias = otswap::io::readBiasTable(data + "/lightcone_bias.dat");
     rsd.sigma = 10.;
@@ -151,6 +157,7 @@ int main (int argc, char** argv)
     rsd.secondPassRandoms = bitvf::SecondPassRandoms::Resample;
     rsd.zspaceVoids = true;
     config.rsd = rsd;
+    config.keepReconstructions = true;
 
     // The distance table, by pointer, and the cut in distance
     const bitvf::BitVFResult corrected =
@@ -181,6 +188,33 @@ int main (int argc, char** argv)
                  "output/divergence_lightcone_cartesian.dat" << std::endl;
 
 
+    // --------------------------------------------------------------
+    // ------------ Search a reconstruction kept in memory ----------
+    // --------------------------------------------------------------
+
+    // findVoidsLightconeFromCartesian also takes an otswap result, which
+    // gives the tracers, their displacements in each realization, the
+    // mps(d) profile and the distance cut; the randoms and the mask are
+    // given again, because the grid is built on them. The first
+    // reconstruction of the run above, in redshift space, searched with the
+    // same configuration, gives the voids of that run's redshift-space pass,
+    // byte for byte; change the configuration to search it again with other
+    // parameters, without reconstructing
+    const bitvf::Result fromResult =
+      bitvf::findVoidsLightconeFromCartesian(*corrected.zspaceReconstruction, randoms, mask, config.voids);
+
+    std::cout << "Voids of the kept redshift-space reconstruction: " << fromResult.voids.nBasins << std::endl;
+
+    bitvf::io::writeVoids(bitvf::io::fileName(Product::Voids, output, "lightcone_cartesian_from_result.dat", false),
+                          fromResult);
+    bitvf::io::writeDivergence(bitvf::io::fileName(Product::Divergence, output,
+                                                   "lightcone_cartesian_from_result.dat", false),
+                               fromResult);
+
+    std::cout << "Written: output/voids_lightcone_cartesian_from_result.dat, "
+                 "output/divergence_lightcone_cartesian_from_result.dat" << std::endl;
+
+
     // ---------------------------------------------------------------
     // ------------ Run the pipeline without a distance table --------
     // ---------------------------------------------------------------
@@ -208,47 +242,69 @@ int main (int argc, char** argv)
                  "output/divergence_lightcone_cartesian_no_table.dat" << std::endl;
 
 
-    // --------------------------------------------------------------
-    // ------------ Search again from given displacements ----------
-    // --------------------------------------------------------------
+    // ----------------------------------------------------------------
+    // ------------ Search a reconstruction read from a file ----------
+    // ----------------------------------------------------------------
 
-    // findVoidsLightconeFromCartesian takes the displacements as arrays,
-    // from any source. Here they come from a file: otswap writes the mean
-    // displacement of each tracer over the realizations of the previous
-    // step, with its tracers and its mps profile, and reads it back, as
-    // when the reconstruction was made in another run
+    // otswap writes the mean displacement of each tracer over the
+    // realizations of the previous step, with its tracers, its mps profile,
+    // its distance cut and its seed, and reads it back, as when the
+    // reconstruction was made in another run. The file is the input of the
+    // executable's search (displacement_file)
     const std::string displacementFile = output + "/displacement_lightcone_cartesian_no_table.dat";
     otswap::io::writeDisplacementMean(displacementFile, *withoutTable.reconstruction);
     const otswap::Result given = otswap::io::readDisplacementMean(displacementFile);
 
     std::cout << "Written: output/displacement_lightcone_cartesian_no_table.dat" << std::endl;
 
-    // One realization in all, the mean, from the tracers' positions as the
-    // file holds them. valid flags the tracers with a displacement; those
-    // without one, left out by the mask or the cut, are not read.
-    // nRealizationsMean, a record written in the files, is the number of
-    // realizations the mean was taken over. The mps profile is the file's,
-    // and the cut the one the reconstruction used
+    // The result read back holds one realization, the mean. nRealizationsMean,
+    // a record written in the files, is the number of realizations the mean
+    // was taken over
     bitvf::Config search;
     search.keepDivergence = true;
     search.nRealizationsMean = given.nRealizationsMean;
     search.verbosity = otswap::Verbosity::Detailed;
     search.log = &std::cout;
 
-    const bitvf::Result fromDisplacements =
-      bitvf::findVoidsLightconeFromCartesian(given.tracers, given.meanDisplacement, given.valid, randoms, mask,
-                                             given.mpsProfile, search, nullptr, cut);
+    const bitvf::Result fromFile = bitvf::findVoidsLightconeFromCartesian(given, randoms, mask, search);
 
-    std::cout << "Voids from the given displacements: " << fromDisplacements.voids.nBasins << std::endl;
+    std::cout << "Voids from the file: " << fromFile.voids.nBasins << std::endl;
 
     bitvf::io::writeVoids(bitvf::io::fileName(Product::Voids, output, "lightcone_cartesian_displacements.dat",
-                                              false), fromDisplacements);
+                                              false), fromFile);
     bitvf::io::writeDivergence(bitvf::io::fileName(Product::Divergence, output,
                                                    "lightcone_cartesian_displacements.dat", false),
-                               fromDisplacements);
+                               fromFile);
 
     std::cout << "Written: output/voids_lightcone_cartesian_displacements.dat, "
                  "output/divergence_lightcone_cartesian_displacements.dat" << std::endl;
+
+
+    // --------------------------------------------------------------
+    // ------------ Search displacements given as arrays ------------
+    // --------------------------------------------------------------
+
+    // findVoidsLightconeFromCartesian also takes the displacements as
+    // arrays, from any source; here, those of the file. valid flags the
+    // tracers with a displacement; those without one, left out by the mask
+    // or the cut, are not read. The mps profile and the cut are given
+    // explicitly: the file's profile, and the cut the reconstruction used.
+    // The voids are those of the previous step; arrays carry no seed, so the
+    // files hold no SEED
+    const bitvf::Result fromArrays =
+      bitvf::findVoidsLightconeFromCartesian(given.tracers, given.meanDisplacement, given.valid, randoms, mask,
+                                             given.mpsProfile, search, nullptr, cut);
+
+    std::cout << "Voids from the arrays: " << fromArrays.voids.nBasins << std::endl;
+
+    bitvf::io::writeVoids(bitvf::io::fileName(Product::Voids, output, "lightcone_cartesian_arrays.dat", false),
+                          fromArrays);
+    bitvf::io::writeDivergence(bitvf::io::fileName(Product::Divergence, output, "lightcone_cartesian_arrays.dat",
+                                                   false),
+                               fromArrays);
+
+    std::cout << "Written: output/voids_lightcone_cartesian_arrays.dat, "
+                 "output/divergence_lightcone_cartesian_arrays.dat" << std::endl;
 
   }
 

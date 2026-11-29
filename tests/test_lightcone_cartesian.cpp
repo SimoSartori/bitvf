@@ -286,6 +286,7 @@ int main ()
     const Result a = findVoidsLightconeFromCartesian(tracers(), bare.displacement, bare.valid, randoms(), full_mask(),
                                                      bare.mpsProfile, search_config());
     check(same_search(r, a), "arrays against reconstruction");
+    check(r.seed == bare.config.seed && !a.seed, "the reconstruction's seed recorded, none from arrays");
   }
   catch (const std::exception& e) {
     check(false, std::string("the array overload throws: ") + e.what());
@@ -465,6 +466,7 @@ int main ()
   try {
     const BitVFResult run = runLightconeFromCartesian(tracers(), randoms(), full_mask(), run_config(false));
     check(same_search(run.voids, r) && !run.voids.distances && !run.zspaceVoids, "the run equals the two steps");
+    check(run.seed == bare.config.seed && run.voids.seed == run.seed, "the run records its seed");
     const BitVFResult t = runLightconeFromCartesian(tracers(), randoms(), full_mask(), run_config(false), {},
                                                     &table());
     check(same_search(t.voids, r) && t.voids.distances != nullptr, "a table fills the redshifts only");

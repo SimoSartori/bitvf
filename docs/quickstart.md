@@ -144,6 +144,46 @@ rectangular volume, bitvf searches in the box geometry. There the randoms
 are optional, since otswap can draw them uniformly in the box, and no mask
 is needed: {cpp:func}`bitvf::runBox` ({py:func}`bitvf.run_box`) goes from
 the tracers to the voids in one call. A whole simulation box with periodic
-boundary conditions is searched as a periodic box, with no boundary. The
-[box guide](box/guide.md) and the [box examples](box/examples.md) show
-how.
+boundary conditions is searched as a periodic box, with no boundary.
+
+The code below is the core of the [box example](box/examples.md#box): about
+50,000 halos in a cube of side 400 Mpc/h, from the same data folder, are
+reconstructed by otswap, which draws the randoms itself; the reconstruction
+is written to a file and read back, as a later run would read it, and bitvf
+finds its voids:
+
+::::{tab-set}
+:sync-group: lang
+
+:::{tab-item} Python
+:sync: python
+
+```{literalinclude} ../examples/box/box.py
+:language: python
+:start-at: "# Comoving Cartesian coordinates in Mpc/h"
+:end-at: bitvf.io.write_galaxies(
+:dedent: 4
+```
+:::
+
+:::{tab-item} C++
+:sync: cpp
+
+```{literalinclude} ../examples/box/box.cpp
+:language: cpp
+:start-at: "// Comoving Cartesian coordinates in Mpc/h"
+:end-at: bitvf::io::writeGalaxies(galaxiesFile, result);
+:dedent: 4
+```
+:::
+
+::::
+
+The box limits fix where otswap draws the randoms, where bitvf builds its
+grid, and the mean particle separation; no distance table is needed, since
+the coordinates are already comoving. To run the whole example, replace
+`lightcone` with `box` in the commands above; the files go to
+`examples/box/output/`, with the same names ending in `_box.dat`, and
+`displacement_box.dat`, the reconstruction. The [box guide](box/guide.md)
+and the [box examples](box/examples.md) explain the rest, the pipeline and
+periodic boxes included.

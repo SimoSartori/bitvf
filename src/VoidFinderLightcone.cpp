@@ -1226,8 +1226,11 @@ bitvf::Result bitvf::findVoidsLightcone (const otswap::Result& reconstruction, c
 {
   const ResultCuts cuts = check_reconstruction(reconstruction, mask, grid, false, false);
   const otswap::Result& rec = reconstruction;
-  return internal::runLightcone(&rec.tracers, rec.tracersSky, rec.displacement, rec.valid, nullptr, randomsSky, mask,
-                                rec.distances.get(), rec.mpsProfile, config, cuts.redshift, {}, rec.ids, grid, &rec);
+  Result result = internal::runLightcone(&rec.tracers, rec.tracersSky, rec.displacement, rec.valid, nullptr, randomsSky,
+                                         mask, rec.distances.get(), rec.mpsProfile, config, cuts.redshift, {}, rec.ids,
+                                         grid, &rec);
+  result.seed = rec.config.seed;
+  return result;
 }
 
 bitvf::Result bitvf::findVoidsLightconeFromCartesian (const otswap::Result& reconstruction,
@@ -1236,8 +1239,11 @@ bitvf::Result bitvf::findVoidsLightconeFromCartesian (const otswap::Result& reco
 {
   const ResultCuts cuts = check_reconstruction(reconstruction, mask, grid, false, true);
   const otswap::Result& rec = reconstruction;
-  return internal::runLightcone(&rec.tracers, {}, rec.displacement, rec.valid, &randoms, {}, mask,
-                                rec.distances.get(), rec.mpsProfile, config, {}, cuts.distance, rec.ids, grid, &rec);
+  Result result = internal::runLightcone(&rec.tracers, {}, rec.displacement, rec.valid, &randoms, {}, mask,
+                                         rec.distances.get(), rec.mpsProfile, config, {}, cuts.distance, rec.ids, grid,
+                                         &rec);
+  result.seed = rec.config.seed;
+  return result;
 }
 
 

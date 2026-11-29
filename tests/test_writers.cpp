@@ -365,6 +365,7 @@ namespace {
       k.push_back(number("CELLSIZE", *r.config.divergenceCellSize));
       k.push_back(number("MPS", r.mps));
     }
+    if (r.seed) k.push_back(text("SEED", std::to_string(*r.seed)));
     if (r.randomSeed) k.push_back(text("RANDSEED", std::to_string(*r.randomSeed)));
     if (r.limits) {
       k.push_back(text("BOXLIM", "1"));
@@ -491,11 +492,16 @@ int main ()
   group("FITS and ASCII round trips of every product: names, order, values; keywords in order");
   round_trip(r, "full", "full");
 
-  group("keywords: RANDSEED exactly when set, BOXLIM and BOX* exactly with limits, NRECMEAN always");
+  group("keywords: SEED and RANDSEED exactly when set, BOXLIM and BOX* exactly with limits, NRECMEAN always");
   {
     Result seeded = r;
     seeded.randomSeed = 4294967295u;
     round_trip(seeded, "seeded", "RANDSEED");
+    seeded.seed = 4294967294u;
+    round_trip(seeded, "seeded", "SEED and RANDSEED");
+    Result reconstructed = r;
+    reconstructed.seed = 1u;
+    round_trip(reconstructed, "reconstructed", "SEED");
 
     Input free = in;
     free.limits.reset();
@@ -627,6 +633,7 @@ int main ()
       lc.maskNside = 16;
       lc.counts.randoms = 1234;
       if (variant == 3) lc.randomSeed = 77u;
+      if (variant >= 3) lc.seed = 76u;
       lc.outsideCut.assign(kN + kOut, 0);
       lc.outsideCut[2] = 1;
       for (BasinCatalog* c : {&lc.voids, &lc.overdense})
@@ -650,6 +657,7 @@ int main ()
                               number("SIGMA", lc.config.smoothing.sigma),
                               text("SIGUNIT", lc.config.smoothing.unit == LengthUnit::Mps ? "mps" : "coordinate"),
                               number("CELLSIZE", *lc.config.divergenceCellSize)};
+        if (lc.seed) k.push_back(text("SEED", std::to_string(*lc.seed)));
         if (lc.randomSeed) k.push_back(text("RANDSEED", std::to_string(*lc.randomSeed)));
         if (std::isfinite(cuts[variant][0])) k.push_back(number("ZCUTMIN", cuts[variant][0]));
         if (std::isfinite(cuts[variant][1])) k.push_back(number("ZCUTMAX", cuts[variant][1]));

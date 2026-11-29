@@ -87,6 +87,7 @@ or are listed for completeness.
 | `BasinCatalog::centreSky`, `DivergenceGrid::centreSky`, flat `[row][ra, dec, z]` | `centre_sky`, shape (n, 3) | angles in `angle_unit`; shape (0, 3) in a box |
 | `Result::ids` | `ids` | a new copy on each access |
 | `Result::randomSeed` | `random_seed` | `None` when no randoms were drawn |
+| `Result::seed` | `seed` | `None` in a search from arrays, a divergence grid or a field |
 | `Result::geometry` (`otswap::Geometry`) | `"box"`, `"lightcone"` | |
 | angles in a lightcone result or grid (radians) | the `angle_unit` of the call that made it, `"deg"` or `"rad"` | `angle_unit` is `None` for a box |
 | per-cell arrays of a lightcone grid | flat, `(n_cells,)` and `(n_cells, 3)` | |

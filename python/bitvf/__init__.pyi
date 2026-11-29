@@ -471,7 +471,8 @@ class BasinCatalog:
         """Sky coordinates of the centre, lightcone only, shape (n_basins, 3):
         right ascension and declination in the ``angle_unit`` of the call
         that made the result, right ascension in [0, 2 pi) or [0, 360), and
-        the redshift, NaN without a distance table; shape (0, 3) in a box.
+        the redshift, NaN without a distance table or outside it; shape
+        (0, 3) in a box.
         In degrees, a read-only copy made once, with otswap's conversion."""
     @property
     def centre_distance(self) -> NDArray[np.float64]:
@@ -497,8 +498,11 @@ class BasinCatalog:
         """Density contrast within 2 mps of the centre, the sphere closed,
         shape (n_basins,): n_t over its volume, divided by the mean density
         mps^-3, minus 1, with n_t the tracers the search reads (inside the
-        box limits and the reused grid) in the sphere. In a lightcone, within
-        2 mps(z) at the centre's redshift, n_t / (n_r N_t / N_r) - 1, with
+        box limits and the reused grid) in the sphere. In a box that is not
+        periodic it is biased low near the faces, where part of the sphere
+        lies outside the box; where it matters, keep the voids whose centre
+        is more than 2 mps from every face (``edge_flag`` does not mark all
+        of them). In a lightcone, within 2 mps(z) at the centre's redshift, n_t / (n_r N_t / N_r) - 1, with
         n_t and n_r the tracers and randoms in the sphere and N_t / N_r the
         ratio of the tracers to the randoms over the whole search
         (``Counts.randoms``); NaN when no random lies in the sphere.
@@ -701,7 +705,8 @@ class DivergenceGrid:
     @property
     def centre_sky(self) -> NDArray[np.float64]:
         """Right ascension and declination of each cell centre in
-        ``angle_unit``, and the redshift, NaN without a distance table, as in
+        ``angle_unit``, and the redshift, NaN without a distance table or
+        outside it, as in
         ``BasinCatalog.centre_sky``, shape (n_cells, 3). Lightcone only;
         shape (0, 3) in a box."""
     @property
@@ -835,7 +840,8 @@ class Counts:
     def tracers_wrapped(self) -> int:
         """In a periodic box, the tracers outside the limits, wrapped into
         them by a whole number of periods per axis and read, their
-        displacements unchanged; from a reconstruction, otswap's count. 0
+        displacements unchanged; from a reconstruction, otswap's count, in
+        the real-space pass of a pipeline the second reconstruction's. 0
         elsewhere."""
     @property
     def tracers_outside_grid(self) -> int:
@@ -945,6 +951,15 @@ class Result:
         draw the randoms (in a lightcone, the redshifts, or distances from
         Cartesian positions, of the resampled randoms of the second pass),
         which alone reproduces them; None when it drew none."""
+    @property
+    def seed(self) -> Optional[int]:
+        """The seed of the reconstruction searched, its ``config.seed``
+
+        In a pipeline run, the one used, drawn at the start of the run when
+        0 was given, the same in every pass. Set by every search on an
+        ``otswap.Result`` and written in the files as SEED; None in a search
+        from arrays, a divergence grid or a field. With the inputs and the
+        configuration, it repeats the reconstruction."""
     @property
     def voids(self) -> BasinCatalog:
         """The voids."""
@@ -1083,6 +1098,14 @@ class BitVFResult:
     of threads.
     """
 
+    @property
+    def seed(self) -> int:
+        """The seed of both reconstructions
+
+        ``config.ot.seed``, or the one drawn at the start of the run when it
+        is 0. ``Result.seed`` of every pass holds it too, and the files
+        write it as SEED; with the inputs and the configuration, it repeats
+        the run."""
     @property
     def voids(self) -> Result:
         """The voids of the run, those of the real-space pass with a correction

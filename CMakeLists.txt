@@ -296,6 +296,23 @@ if (BITVF_BUILD_TESTS)
     set_tests_properties(example_${example} PROPERTIES FIXTURES_SETUP example_${example})
   endforeach()
 
+  # The Cartesian example's search of the kept redshift-space reconstruction
+  # writes the files of the pipeline's redshift-space pass.
+  foreach (file voids divergence)
+    set(bitvf_example_dir ${CMAKE_CURRENT_BINARY_DIR}/examples/lightcone_cartesian)
+    foreach (suffix dat mps.dat)
+      if (file STREQUAL "voids" AND suffix STREQUAL "mps.dat")
+        continue()
+      endif()
+      add_test(NAME example_lightcone_cartesian_from_result_${file}_${suffix}
+        COMMAND ${CMAKE_COMMAND} -E compare_files
+          ${bitvf_example_dir}/${file}_lightcone_cartesian_from_result.${suffix}
+          ${bitvf_example_dir}/${file}_zspace_lightcone_cartesian.${suffix})
+      set_tests_properties(example_lightcone_cartesian_from_result_${file}_${suffix} PROPERTIES
+        FIXTURES_REQUIRED example_lightcone_cartesian)
+    endforeach()
+  endforeach()
+
   # The executables: one test per parameter file of tests/executable/cases,
   # run by run_case.cmake in a fresh directory of its own, which checks
   # what the file's "#!" lines expect. executable_reference first writes,

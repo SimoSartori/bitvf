@@ -305,6 +305,7 @@ namespace {
     scalar(p + "n_realizations", (std::uint64_t)r.nRealizations);
     scalar(p + "mps", r.mps);
     scalar(p + "random_seed", (std::uint64_t)(r.randomSeed ? *r.randomSeed + 1ull : 0ull));
+    scalar(p + "seed", (std::uint64_t)(r.seed ? *r.seed + 1ull : 0ull));
     scalar(p + "cell_size", r.config.divergenceCellSize.value_or(std::numeric_limits<double>::quiet_NaN()));
     scalar(p + "has_limits", (std::uint64_t)r.limits.has_value());
     scalar(p + "periodic", (std::uint64_t)r.periodic);

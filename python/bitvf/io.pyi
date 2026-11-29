@@ -24,7 +24,8 @@ wrote it; GEOMETRY, box or lightcone; the row count, NBASINS, NCELLS or NOBJECTS
 ``Result.n_realizations``; NRECMEAN, ``Config.n_realizations_mean``; SIGMA
 and SIGUNIT, the smoothing sigma and its unit, mps or coordinate; CELLSIZE,
 the divergence cell size used, in units of the mps; MPS, in coordinate
-units (a box); RANDSEED, ``Result.random_seed``, when set; for a lightcone,
+units (a box); SEED, ``Result.seed``, when set; RANDSEED,
+``Result.random_seed``, when set; for a lightcone,
 ZCUTMIN and ZCUTMAX, the bounds of ``Result.redshift_cut``, then DCUTMIN
 and DCUTMAX, those of ``Result.distance_cut``, each only when finite,
 NRANDUSE, the randoms used (``Counts.randoms``), and MASKNSID,
@@ -108,7 +109,7 @@ def write_voids(file: Path, result: Result) -> None:
     """Write the voids, one row per void (``Result.voids``).
 
     Columns: index (K); in a lightcone centreRA and centreDec, in degrees,
-    centreRed (NaN without a distance table) and centreDC, the comoving
+    centreRed (NaN without a distance table, or outside it) and centreDC, the comoving
     distance of the centre from the observer in coordinate units
     (``BasinCatalog.centre_distance``); centreX, centreY, centreZ; radius, radiusExt; deltaAv;
     delta2Mps; edgeFlag (J; 0 none, 1 extended basin only, 2 core);

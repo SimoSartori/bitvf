@@ -8,8 +8,10 @@
 /*
   This example explains how to find voids in lightcone geometry from an
   optimal transport reconstruction. otswap reconstructs the displacement
-  field of tracers observed on a part of the sky, in real space; bitvf
-  then computes the divergence of that field on a grid of shells in
+  field of tracers observed on a part of the sky in redshift space; the
+  search runs on that reconstruction, without the correction of
+  redshift-space distortions (the full_recons_lightcone example applies
+  it). bitvf computes the divergence of that field on a grid of shells in
   comoving distance, declination rings and right-ascension sectors,
   smooths it, and splits it by a watershed into basins around its local
   minima. Basins whose minimum is below 0, where the reconstructed flow

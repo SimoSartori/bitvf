@@ -39,8 +39,9 @@ are, with `angle_unit="deg"`.
 
 ## Lightcone
 
-Reconstructs the tracers, in real space, with otswap, then finds the voids
-of that reconstruction with {cpp:func}`bitvf::findVoidsLightcone`
+Reconstructs the tracers, observed in redshift space, with otswap, without
+the correction of redshift-space distortions, then finds the voids of that
+reconstruction with {cpp:func}`bitvf::findVoidsLightcone`
 ({py:func}`bitvf.find_voids_lightcone`): two separate calls, so that the
 reconstruction can be searched several times.
 
@@ -116,21 +117,27 @@ the `bitvf` executable and writes the same files.
 
 ## Cartesian lightcone
 
-Runs three searches on the catalogue given in Cartesian coordinates, with a
+Runs five searches on the catalogue given in Cartesian coordinates, with a
 cut in comoving distance from 2200 to 2450 Mpc/h:
 
 1. the pipeline, {cpp:func}`bitvf::runLightconeFromCartesian`
    ({py:func}`bitvf.run_lightcone_from_cartesian`), with a distance table
    and the correction of redshift-space distortions, also searching the
-   redshift-space pass;
-2. the same pipeline without a distance table and without the correction:
+   redshift-space pass; the reconstructions are kept;
+2. a search of the first run's redshift-space reconstruction, kept in
+   memory, with {cpp:func}`bitvf::findVoidsLightconeFromCartesian`
+   ({py:func}`bitvf.find_voids_lightcone_from_cartesian`) on an otswap
+   result: with the same configuration it writes the files of the
+   redshift-space pass, byte for byte;
+3. the same pipeline without a distance table and without the correction:
    no cosmology is assumed, and the redshift columns of the files are NaN;
    the reconstruction is kept;
-3. a search of displacements given as arrays,
-   {cpp:func}`bitvf::findVoidsLightconeFromCartesian`
-   ({py:func}`bitvf.find_voids_lightcone_from_cartesian`): the mean
-   displacements of the second run, written to a file by otswap and read
-   back, as when they come from another run.
+4. a search of the mean displacements of the third run, written to a file
+   by otswap and read back, as when they come from another run, with the
+   same function on the otswap result read;
+5. a search of the same displacements given as arrays, with the same
+   function: the voids of the fourth search, in files without `SEED`, since
+   arrays carry no seed.
 
 The mps is measured in 30 bins of comoving distance.
 
@@ -143,13 +150,16 @@ Writes, for each run, `output/voids_<name>.dat` and
 `output/divergence_<name>.dat`, each divergence file with its twin
 `.mps.dat` of the mps(d) profile, with `<name>` `lightcone_cartesian`
 (and `voids_zspace_`, `divergence_zspace_` for its redshift-space pass),
-`lightcone_cartesian_no_table` and `lightcone_cartesian_displacements`;
-and the mean displacement file of the second run,
+`lightcone_cartesian_from_result`, `lightcone_cartesian_no_table`,
+`lightcone_cartesian_displacements` and `lightcone_cartesian_arrays`; and
+the mean displacement file of the third run,
 `output/displacement_lightcone_cartesian_no_table.dat`, with its twin
 `.mps.dat`. {repo-file}`examples/executable/lightcone_cartesian.ini`,
 `lightcone_cartesian_no_table.ini` and
-`lightcone_cartesian_displacements.ini` run the three searches with the
-`bitvf` executable and write the same voids and divergence files.
+`lightcone_cartesian_displacements.ini` run the first, third and fourth
+searches with the `bitvf` executable and write the same voids and divergence
+files; the second writes those of the first run's redshift-space pass. The
+executable takes no arrays, so the fifth has no counterpart there.
 
 ::::{tab-set}
 :sync-group: lang

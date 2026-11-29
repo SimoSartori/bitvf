@@ -36,6 +36,7 @@ followed, in a box, by:
 | Keyword | Value |
 |---|---|
 | `MPS` | the mean particle separation, in coordinate units |
+| `SEED` | the seed of the reconstruction searched (`Result::seed`), when the search ran on an otswap result, as every pass of a pipeline does |
 | `RANDSEED` | the seed of the randoms bitvf drew, when it drew them |
 | `BOXLIM` = 1, `BOXXLO`, `BOXXHI`, `BOXYLO`, `BOXYHI`, `BOXZLO`, `BOXZHI` | the box limits of the search, in coordinate units, when it had limits |
 | `PERIODIC` = 1 | the box is periodic; absent otherwise |

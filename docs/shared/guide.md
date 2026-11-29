@@ -29,9 +29,12 @@ made it as keywords of its header, such as the smoothing and the cell size.
 Given the same inputs and a seed other than 0, every result is the same bit
 for bit whatever the number of threads, on every supported platform and
 compiler; only the elapsed times differ. A seed of 0, otswap's default, is
-replaced by one drawn at the start of the run and recorded in otswap's
-result (`otswap::Result::config`), so that any run can be repeated; setting
-a seed of your own saves reading it back. The number of threads follows
+replaced by one drawn at the start of the run, so that any run can be
+repeated: a pipeline records the seed used in `BitVFResult::seed` and in
+`Result::seed` of every pass (Python `seed`), and its files write it as the
+keyword `SEED`; a search on an otswap result records and writes that
+result's seed; a search from arrays has none. Setting a seed of your own
+saves reading it back. The number of threads follows
 `OMP_NUM_THREADS`.
 <!-- reproducibility-end -->
 

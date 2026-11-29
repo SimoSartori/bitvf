@@ -289,6 +289,8 @@ int main ()
     const unsigned s = r.zspaceReconstruction->config.seed;
     check(s != 0 && r.reconstruction->config.seed == s && r.voids.randomSeed == s + 1299709u,
           "the drawn seed recorded in both reconstructions and in randomSeed");
+    check(r.seed == s && r.voids.seed == s && findVoidsBox(*r.zspaceReconstruction, c.voids).seed == s,
+          "the drawn seed recorded in BitVFResult::seed and in Result::seed of every pass");
     BoxConfig again = c;
     again.ot.seed = s;
     check(result_hash(runBox(in.tracers, {}, distances, again, in.ids).voids) == result_hash(r.voids),
