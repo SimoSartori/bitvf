@@ -790,6 +790,10 @@ int main ()
     g.geometry = otswap::Geometry::Box;
     refused(g, bad + "is not a lightcone grid", "geometry");
     g = good;
+    g.geometry = otswap::Geometry::LightconeCartesian;
+    refused(g, bad + "is a Cartesian lightcone grid; a sky lightcone search needs a sky lightcone grid",
+            "Cartesian grid in a sky search");
+    g = good;
     g.distanceMin = -1.;
     refused(g, bad + "has a distance range [-1, ", "negative distance");
     g = good;

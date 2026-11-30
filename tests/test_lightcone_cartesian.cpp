@@ -392,6 +392,21 @@ int main ()
       const Result reused = findVoidsLightconeFromCartesian(cut, randoms(), full_mask(), again, &read);
       check(reused.divergence->nCells == c.divergence->nCells && reused.voids.nBasins == c.voids.nBasins,
             "the grid read back is reused " + format);
+      check(read.geometry == otswap::Geometry::LightconeCartesian &&
+            keyword(divergence, "GEOMETRY") == "lightcone_cartesian" &&
+            keyword(voids, "GEOMETRY") == "lightcone_cartesian" &&
+            keyword(galaxies, "GEOMETRY") == "lightcone_cartesian", "the files of a Cartesian search say so " + format);
+      DivergenceGrid skyGrid = read;
+      skyGrid.geometry = otswap::Geometry::LightconeSky;
+      throws_naming([&] { findVoidsLightconeFromCartesian(cut, randoms(), full_mask(), again, &skyGrid); },
+                    "the grid to reuse is a sky lightcone grid; a Cartesian lightcone search needs a Cartesian "
+                    "lightcone grid", "a sky grid reused by a Cartesian search " + format);
+      if (!fits) {
+        check(edit(divergence, "GEOMETRY = lightcone_cartesian", "GEOMETRY = lightcone"), "GEOMETRY set to the old value");
+        check(io::readDivergence(divergence).geometry == otswap::Geometry::LightconeSky,
+              "a file with GEOMETRY lightcone reads as a sky lightcone grid");
+        io::writeDivergence(divergence, c);
+      }
 
       if (!fits) {
         check(edit(twin, "DISTMIN", "ZMIN = 0.1\n## DISTMIN"), "ZMIN added");

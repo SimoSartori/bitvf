@@ -186,6 +186,19 @@ def test_cartesian_positions(reconstruction, sky, mask, distances, result):
     assert c.divergence.n_cells == result.divergence.n_cells
 
 
+# A grid is reused only by a search of its own geometry.
+def test_a_grid_of_another_lightcone_geometry_is_refused(reconstruction, sky, mask, distances, result, cartesian):
+    rec, tracers, randoms = cartesian
+    error(lambda: bitvf.find_voids_lightcone_from_cartesian(rec, randoms, mask=mask, angle_unit="deg",
+                                                            config=kept(), grid=result.divergence),
+          "the grid to reuse is a sky lightcone grid; a Cartesian lightcone search needs a Cartesian lightcone grid")
+    own = bitvf.find_voids_lightcone_from_cartesian(rec, randoms, mask=mask, angle_unit="deg", config=kept())
+    assert own.divergence.geometry == "lightcone_cartesian"
+    error(lambda: bitvf.find_voids_lightcone(reconstruction, sky[1], mask=mask, angle_unit="deg", config=kept(),
+                                             grid=own.divergence),
+          "the grid to reuse is a Cartesian lightcone grid; a sky lightcone search needs a sky lightcone grid")
+
+
 def test_cartesian_without_a_table(cartesian, mask):
     rec, tracers, randoms = cartesian
     config = kept(divergence_cell_size=0.4)

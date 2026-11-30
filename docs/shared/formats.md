@@ -55,7 +55,7 @@ point into the files of the same pass.
 |---|---|
 | `PRODUCT` | what the file holds: `voids`, `overdense_basins`, `divergence` or `galaxies` |
 | `BITVFV` | the bitvf version that wrote it |
-| `GEOMETRY` | the geometry of the search, `box` or `lightcone` |
+| `GEOMETRY` | the geometry of the search, `box`, `lightcone_sky` or `lightcone_cartesian` |
 | `NBASINS`, `NCELLS` or `NOBJECTS` | the rows: basins, cells, or input tracers |
 | `NREC` | the realizations of the search |
 | `NRECMEAN` | the realizations averaged into each displacement given: 1, or the NREC of a mean displacement file searched |

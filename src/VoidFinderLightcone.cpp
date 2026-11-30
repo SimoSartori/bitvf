@@ -435,6 +435,10 @@ namespace {
     bitvf::internal::check_config(config, grid != nullptr);
     if (grid != nullptr) {
       check_grid(*grid, fn, "the grid to reuse");
+      if (grid->geometry != (cartesian ? otswap::Geometry::LightconeCartesian : otswap::Geometry::LightconeSky))
+        throw Error(fn + ": the grid to reuse is a " + (cartesian ? "sky" : "Cartesian") + " lightcone grid; a " +
+                    (cartesian ? "Cartesian" : "sky") + " lightcone search needs a " +
+                    (cartesian ? "Cartesian" : "sky") + " lightcone grid");
       if (rec == nullptr) compare_profiles(mps, grid->mpsProfile, fn);
     }
     if (distances == nullptr && (grid != nullptr ? grid->mpsProfile : mps).distance.empty())

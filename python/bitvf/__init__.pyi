@@ -1744,7 +1744,9 @@ def find_voids_lightcone(*args, **kwargs):  # type: ignore[no-untyped-def]
     ids : array_like of int, shape (N,), optional
         The identity of each tracer; arrays only. As ``find_voids_box``.
     grid : DivergenceGrid, optional
-        A lightcone grid to reuse, built with the same distance table, whose
+        A lightcone grid to reuse, of the geometry of the search
+        (``"lightcone_sky"`` or ``"lightcone_cartesian"``), built with the
+        same distance table, whose
         mps profile sets the smoothing and the densities. Tracers kept but
         outside every cell are excluded (``Result.outside_grid``).
         ``config.divergence_cell_size`` must be None with it. It may have

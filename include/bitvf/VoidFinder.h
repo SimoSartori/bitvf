@@ -1397,6 +1397,8 @@ namespace bitvf {
    *  smoothing in Mps and the densities. Tracers kept but outside every
    *  cell are excluded (Result::outsideGrid, Counts::tracersOutsideGrid),
    *  randoms outside are removed (Counts::randomsOutsideGrid).
+   *  Its geometry must be that of the search: LightconeSky for the sky
+   *  overloads, LightconeCartesian for the Cartesian ones.
    *  config.divergenceCellSize must be empty. Use a grid kept from an
    *  earlier search of the same distance table (Config::keepDivergence)
    *  to search several catalogues on the same cells.
@@ -1416,7 +1418,9 @@ namespace bitvf {
    *    its nodes are not strictly increasing or an mps is not positive;
    *  - on config as findVoidsBox, and if config.divergenceCellSize is set
    *    with a grid;
-   *  - on grid: if it is not a lightcone grid; if a field that defines the
+   *  - on grid: if it is not a lightcone grid, or its geometry is not that
+   *    of the search (a sky grid for a Cartesian search, a Cartesian grid
+   *    for a sky one); if a field that defines the
    *    cells is invalid, or a field of a box grid is set; if mps differs
    *    from its profile; if the rebuild gives another number of cells than
    *    its nCells, which means another distance table or a modified grid;

@@ -129,10 +129,10 @@ namespace {
     void box_geometry (const std::string& what) const
     {
       const std::string geometry = text("GEOMETRY");
-      if (geometry == "lightcone")
+      if (geometry == "lightcone" || geometry == "lightcone_sky" || geometry == "lightcone_cartesian")
         throw Error("reading a lightcone " + what + " file is not implemented");
       if (geometry != "box")
-        throw Error(file + ": GEOMETRY is '" + geometry + "'; it must be box or lightcone");
+        throw Error(file + ": GEOMETRY is '" + geometry + "'; it must be box, lightcone_sky or lightcone_cartesian");
     }
 
     /**
@@ -186,8 +186,8 @@ namespace {
     }
   };
 
-  /// The grid of a lightcone divergence file, its keywords read in @p h.
-  bitvf::DivergenceGrid read_lightcone_divergence (const Header& h)
+  /// The grid of a lightcone divergence file, its keywords read in @p h, of the given lightcone geometry.
+  bitvf::DivergenceGrid read_lightcone_divergence (const Header& h, const otswap::Geometry geometry)
   {
     using bitvf::DivergenceGrid;
     const std::string& file = h.file;
@@ -195,7 +195,7 @@ namespace {
               "UPPERX", "UPPERY", "UPPERZ", "CELLSIDE", "NCELLX", "NCELLY", "NCELLZ", "MPS", "PERIODIC"}, "lightcone");
 
     DivergenceGrid grid;
-    grid.geometry = otswap::Geometry::LightconeSky;
+    grid.geometry = geometry;
     grid.nCells = (std::size_t)h.whole("NCELLS", kSize);
     grid.nRealizations = (unsigned)h.whole("NREC", kUnsigned);
     if (grid.nRealizations == 0) throw Error(file + ": NREC is 0; it must be at least 1");
@@ -332,7 +332,10 @@ bitvf::DivergenceGrid bitvf::io::readDivergence (const std::string& file)
 {
   const Header h {file, internal::call_otswap([&file] { return otswap::io::readKeywords(file); })};
   h.product("divergence", "divergence", "a bitvf divergence");
-  if (h.text("GEOMETRY") == "lightcone") return read_lightcone_divergence(h);
+  const std::string geometry = h.text("GEOMETRY");
+  if (geometry == "lightcone" || geometry == "lightcone_sky" || geometry == "lightcone_cartesian")
+    return read_lightcone_divergence(h, geometry == "lightcone_cartesian" ? otswap::Geometry::LightconeCartesian
+                                                                          : otswap::Geometry::LightconeSky);
   h.box_geometry("divergence");
   h.absent({"DISTMIN", "DISTMAX", "RAMIN", "RAMAX", "DECMIN", "DECMAX"}, "box");
 
