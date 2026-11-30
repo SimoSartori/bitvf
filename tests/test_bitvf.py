@@ -298,7 +298,7 @@ def test_find_voids_box_on_a_reused_grid(tmp_path, capsys, verbosity):
 def test_find_voids_box_on_a_reconstruction(tmp_path, capsys, reconstruction, verbosity):
     complete = tmp_path / "complete.fits"
     otswap.io.write_displacement_complete(complete, reconstruction)
-    rec = otswap.io.read_displacement_complete(complete, angle_unit="rad")
+    rec = otswap.io.read_displacement_complete(complete)
     config = kept(verbosity)
     r = bitvf.find_voids_box(rec, config=config)
     printed = capsys.readouterr().out
@@ -361,7 +361,7 @@ def test_read_field_and_search_on_a_mean_file(tmp_path, capsys, reconstruction):
     capsys.readouterr()
     mean = tmp_path / "mean.fits"
     otswap.io.write_displacement_mean(mean, reconstruction)
-    m = otswap.io.read_displacement_mean(mean, angle_unit="deg")
+    m = otswap.io.read_displacement_mean(mean)
     assert m.n_realizations == 1 and m.n_realizations_mean == reconstruction.n_realizations
     config = kept()
     config.n_realizations_mean = m.n_realizations_mean
@@ -403,7 +403,7 @@ def test_box_grid(tmp_path, reconstruction):
     assert_same_grid(g, out, "grid", scalars(out))
     complete = tmp_path / "complete.fits"
     otswap.io.write_displacement_complete(complete, reconstruction)
-    rec = otswap.io.read_displacement_complete(complete, angle_unit="rad")
+    rec = otswap.io.read_displacement_complete(complete)
     for cell in (None, 0.75):
         g = bitvf.box_grid(rec, cell_size=cell)
         out = run_cpp(tmp_path, "grid_reconstruction", complete=complete, name=f"rec{cell}",

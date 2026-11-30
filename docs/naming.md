@@ -88,7 +88,7 @@ or are listed for completeness.
 | `Result::ids` | `ids` | a new copy on each access |
 | `Result::randomSeed` | `random_seed` | `None` when no randoms were drawn |
 | `Result::seed` | `seed` | `None` in a search from arrays, a divergence grid or a field |
-| `Result::geometry` (`otswap::Geometry`) | `"box"`, `"lightcone"` | |
+| `Result::geometry` (`otswap::Geometry`) | `"box"`, `"lightcone_sky"`, `"lightcone_cartesian"` | `Box`, `LightconeSky`, `LightconeCartesian` |
 | angles in a lightcone result or grid (radians) | the `angle_unit` of the call that made it, `"deg"` or `"rad"` | `angle_unit` is `None` for a box |
 | per-cell arrays of a lightcone grid | flat, `(n_cells,)` and `(n_cells, 3)` | |
 | `DivergenceGrid::distanceMin`, `distanceMax`, `raMin`, `raMax`, `decMin`, `decMax` | `distance_min`, `distance_max`, `ra_min`, `ra_max`, `dec_min`, `dec_max` | NaN in a box |

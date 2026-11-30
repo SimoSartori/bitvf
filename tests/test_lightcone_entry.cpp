@@ -107,7 +107,7 @@ namespace {
     FromResult ()
     {
       const Case c;
-      rec.geometry = otswap::Geometry::Lightcone;
+      rec.geometry = otswap::Geometry::LightconeSky;
       rec.nObjects = 4;
       rec.nRealizations = 1;
       rec.config.nRealizations = 1;
@@ -458,7 +458,7 @@ int main ()
   {
     FromResult r;
     r.rec.geometry = otswap::Geometry::Box;
-    fails(r, "findVoidsLightcone: the reconstruction is not a lightcone result; use findVoidsBox", "box result");
+    fails(r, "findVoidsLightcone: the reconstruction is a box result; use findVoidsBox", "box result");
   }
 
   // A reconstruction without sky positions, distance table or, without a grid, mps profile is refused, naming what is missing.

@@ -66,7 +66,7 @@ namespace {
   {
     LightconeGrid g;
     DivergenceGrid& cells = g.cells;
-    cells.geometry = otswap::Geometry::Lightcone;
+    cells.geometry = otswap::Geometry::LightconeSky;
     g.ringFirstCell.push_back(0);
     for (const std::vector<Ring>& shell : shells) {
       g.shellFirstRing.push_back((std::int64_t)g.ringDecMin.size());
@@ -224,7 +224,7 @@ namespace {
     }
     const internal::LightconeExtent e = internal::lightcone_extent(sky, {}, {}, {}, &table());
     DivergenceGrid record;
-    record.geometry = otswap::Geometry::Lightcone;
+    record.geometry = otswap::Geometry::LightconeSky;
     record.distanceMin = e.distanceMin;
     record.distanceMax = e.distanceMax;
     record.raMin = e.raMin;

@@ -36,8 +36,10 @@ default, as right ascension, declination and redshift; `cartesian`, as x, y
 and z in coordinate units, with the observer at the origin. A Cartesian
 pipeline runs {cpp:func}`bitvf::runLightconeFromCartesian`, and a run from a
 displacement file {cpp:func}`bitvf::findVoidsLightconeFromCartesian`; the
-file must then hold a reconstruction of Cartesian positions, as otswap
-writes for one, and a file of sky positions needs `lightcone_input = sky`.
+file must then hold a reconstruction of Cartesian positions (`GEOMETRY =
+lightcone_cartesian`, as otswap 0.5 writes for one), and a file of sky
+positions needs `lightcone_input = sky`. otswap reads a lightcone file of
+0.4 or earlier as one of sky positions.
 With Cartesian input:
 
 - `d_min` and `d_max` give the cut, in comoving distance from the origin,

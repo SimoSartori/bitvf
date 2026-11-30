@@ -92,7 +92,7 @@ def error(call, text):
 def test_a_result_reports_the_unit_of_its_call(reconstruction, sky, mask, result):
     config = kept(divergence_cell_size=0.4)
     in_rad = bitvf.find_voids_lightcone(reconstruction, rad(sky[1]), mask=mask, angle_unit="rad", config=config)
-    assert result.geometry == "lightcone" and result.angle_unit == "deg"
+    assert result.geometry == "lightcone_sky" and result.angle_unit == "deg"
     assert in_rad.angle_unit == "rad"
     assert result.divergence.angle_unit == "deg" and in_rad.divergence.angle_unit == "rad"
     assert np.array_equal(result.voids.centre, in_rad.voids.centre)
@@ -120,7 +120,7 @@ def test_the_grid_angles_follow_the_unit(result, reconstruction, sky, mask):
 def test_lightcone_grid_arrays_are_flat(result):
     g = result.divergence
     n = g.n_cells
-    assert g.geometry == "lightcone" and n > 1
+    assert g.geometry == "lightcone_sky" and n > 1
     for name in ("divergence", "volume", "weight", "cell_ra_min", "cell_distance_max", "void_index",
                  "overdense_index", "n_tracers", "n_displacements", "masked"):
         assert getattr(g, name).shape == (n,), name
@@ -181,7 +181,7 @@ def test_cartesian_positions(reconstruction, sky, mask, distances, result):
     c = bitvf.find_voids_lightcone_from_cartesian(
         tracers, reconstruction.displacement, randoms, mask=mask, distances=distances,
         mps_profile=reconstruction.mps_profile, angle_unit="deg", config=kept(divergence_cell_size=0.4))
-    assert c.geometry == "lightcone" and c.angle_unit == "deg" and c.n_tracers == 500
+    assert c.geometry == "lightcone_cartesian" and c.angle_unit == "deg" and c.n_tracers == 500
     assert c.voids.centre_distance.shape == (c.voids.n_basins,) and not np.isnan(c.voids.centre_sky[:, 2]).any()
     assert c.divergence.n_cells == result.divergence.n_cells
 
@@ -224,7 +224,7 @@ def test_lightcone_grid_builds_the_grid_of_the_search(reconstruction, sky, mask,
                              cell_size=0.4, angle_unit="deg")
     r = result.divergence
     for grid in (g, h):
-        assert grid.geometry == "lightcone" and grid.angle_unit == "deg"
+        assert grid.geometry == "lightcone_sky" and grid.angle_unit == "deg"
         assert grid.n_cells == r.n_cells and grid.cell_size_mps == r.cell_size_mps
         assert (grid.distance_min, grid.distance_max, grid.ra_min, grid.ra_max, grid.dec_min, grid.dec_max) == \
             (r.distance_min, r.distance_max, r.ra_min, r.ra_max, r.dec_min, r.dec_max)
@@ -297,8 +297,8 @@ def lightcone_config(**fields):
 def test_run_lightcone_without_correction(sky, mask, distances):
     run = bitvf.run_lightcone(sky[0], sky[1], mask=mask, distances=distances, angle_unit="deg",
                               config=lightcone_config(keep_reconstructions=True), ids=np.arange(500) + 7)
-    assert run.voids.geometry == "lightcone" and run.zspace_voids is None
-    assert run.reconstruction.geometry == "lightcone" and run.real_space is None
+    assert run.voids.geometry == "lightcone_sky" and run.zspace_voids is None
+    assert run.reconstruction.geometry == "lightcone_sky" and run.real_space is None
     assert np.array_equal(run.voids.ids, np.arange(500) + 7)
     assert run.voids.divergence.n_cells > 1
     lean = bitvf.run_lightcone(sky[0], sky[1], mask=mask, distances=distances, angle_unit="deg",
@@ -315,7 +315,7 @@ def test_run_lightcone_with_correction(sky, mask, distances, mode):
                               config=lightcone_config(rsd=rsd, keep_reconstructions=True))
     assert run.zspace_voids is not None and run.zspace_voids.angle_unit == "deg"
     assert run.voids.angle_unit == "deg" and run.voids.n_tracers == 500
-    assert run.real_space.geometry == "lightcone" and run.zspace_reconstruction.geometry == "lightcone"
+    assert run.real_space.geometry == "lightcone_sky" and run.zspace_reconstruction.geometry == "lightcone_sky"
     assert run.voids.uncorrected.dtype == bool
 
 
@@ -339,7 +339,7 @@ def test_run_lightcone_from_cartesian(cartesian, mask, distances):
     run = bitvf.run_lightcone_from_cartesian(tracers, randoms, mask=mask, angle_unit="deg",
                                              config=lightcone_config(keep_reconstructions=True))
     assert run.voids.distances is None and np.isnan(run.voids.voids.centre_sky[:, 2]).all()
-    assert run.reconstruction.geometry == "lightcone" and run.zspace_voids is None
+    assert run.voids.geometry == run.reconstruction.geometry == "lightcone_cartesian" and run.zspace_voids is None
     rsd = bitvf.LightconeRsd(bias=otswap.BiasTable([0.0, 1.5], [1.0, 1.5]), sigma=10.0, zspace_voids=True,
                              correction=otswap.CorrectionConfig(verbosity="silent"))
     error(lambda: bitvf.run_lightcone_from_cartesian(tracers, randoms, mask=mask, angle_unit="deg",
@@ -364,7 +364,7 @@ def test_divergence_file_round_trip_in_both_units(result, tmp_path):
     bitvf.io.write_divergence(file, result)
     g = bitvf.io.read_divergence(file, angle_unit="deg")
     h = bitvf.io.read_divergence(file, angle_unit="rad")
-    assert g.geometry == "lightcone" and g.angle_unit == "deg" and h.angle_unit == "rad"
+    assert g.geometry == "lightcone_sky" and g.angle_unit == "deg" and h.angle_unit == "rad"
     assert g.n_cells == result.divergence.n_cells
     assert np.allclose(g.ra_min, result.divergence.ra_min, rtol=1e-12)
     assert np.allclose(h.ra_min, np.deg2rad(result.divergence.ra_min), rtol=1e-12)
@@ -463,7 +463,7 @@ def in_unit(a, unit):
 
 
 def assert_same_lightcone_grid(g, out, prefix, values):
-    assert g.geometry == "lightcone"
+    assert g.geometry in ("lightcone_sky", "lightcone_cartesian")
     for name in ("distance_min", "distance_max", "ra_min", "ra_max", "dec_min", "dec_max"):
         assert same_double(getattr(g, name), values[f"{prefix}.{name}"]), name
     assert_same_arrays({name: getattr(g, name) for name in

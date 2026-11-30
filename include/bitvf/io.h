@@ -297,7 +297,9 @@ namespace bitvf::io {
    *  findVoidsBox as grid; the per-search fields are records, which a
    *  search reusing the grid does not read.
    *
-   *  A lightcone file gives a lightcone grid: the record (distances and
+   *  A lightcone file gives a lightcone grid of geometry LightconeSky,
+   *  since the file does not record whether the search was on sky or
+   *  Cartesian positions: the record (distances and
    *  cellSizeMps bit for bit, the angles within the rounding of their
    *  conversion from degrees, so a tracer within rounding of a cell edge
    *  can change cell; a right-ascension range of at most 360 degrees is

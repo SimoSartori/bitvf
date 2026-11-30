@@ -416,17 +416,18 @@ int main ()
   group("a sky or Cartesian reconstruction is refused by the overload of the other kind");
   {
     throws_naming([&] { findVoidsLightcone(bare, patch(10, 3), full_mask(), search_config()); },
-                  "findVoidsLightcone: the reconstruction is a Cartesian result", "Cartesian result in the sky overload");
+                  "findVoidsLightcone: the reconstruction is a Cartesian lightcone result; use findVoidsLightconeFromCartesian", "Cartesian result in the sky overload");
     throws_naming([&] { lightconeGrid(bare, patch(10, 3), full_mask()); },
-                  "lightconeGrid: the reconstruction is a Cartesian result", "Cartesian result in the sky grid");
+                  "lightconeGrid: the reconstruction is a Cartesian lightcone result; use lightconeGridFromCartesian", "Cartesian result in the sky grid");
     otswap::Result sky = bare;
+    sky.geometry = otswap::Geometry::LightconeSky;
     sky.mpsProfile.redshift = {0.3};
     sky.mpsProfile.distance.clear();
     sky.mpsProfile.mps = {sky.mpsProfile.mps.front()};
     throws_naming([&] { findVoidsLightconeFromCartesian(sky, randoms(), full_mask(), search_config()); },
-                  "findVoidsLightconeFromCartesian: the reconstruction is a sky result", "sky result, Cartesian overload");
+                  "findVoidsLightconeFromCartesian: the reconstruction is a sky lightcone result; use findVoidsLightcone", "sky result, Cartesian overload");
     throws_naming([&] { lightconeGridFromCartesian(sky, randoms(), full_mask()); },
-                  "lightconeGridFromCartesian: the reconstruction is a sky result", "sky result, Cartesian grid");
+                  "lightconeGridFromCartesian: the reconstruction is a sky lightcone result; use lightconeGrid", "sky result, Cartesian grid");
   }
 
   // A profile in redshift needs a distance table; one holding both kinds of nodes is refused.

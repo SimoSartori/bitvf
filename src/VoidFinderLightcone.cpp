@@ -169,7 +169,7 @@ namespace {
   {
     using bitvf::Error;
     const std::string bad = (fn.empty() ? "" : fn + ": ") + name + " ";
-    if (grid.geometry != otswap::Geometry::Lightcone) throw Error(bad + "is not a lightcone grid");
+    if (grid.geometry == otswap::Geometry::Box) throw Error(bad + "is not a lightcone grid");
     if (!std::isfinite(grid.distanceMin) || !std::isfinite(grid.distanceMax) ||
         !(grid.distanceMin >= 0. && grid.distanceMin <= grid.distanceMax))
       throw Error(bad + "has a distance range [" + num(grid.distanceMin) + ", " + num(grid.distanceMax) +
@@ -328,14 +328,14 @@ namespace {
     const std::string fn = std::string(builder ? "lightconeGrid" : "findVoidsLightcone") +
                            (cartesian ? "FromCartesian" : "");
 
-    if (rec.geometry != otswap::Geometry::Lightcone)
-      throw Error(fn + ": the reconstruction is not a lightcone result; use " + (builder ? "boxGrid" : "findVoidsBox"));
-    if (!cartesian && !rec.mpsProfile.distance.empty())
-      throw Error(fn + ": the reconstruction is a Cartesian result (its mps profile is in distance); use " +
+    if (rec.geometry == otswap::Geometry::Box)
+      throw Error(fn + ": the reconstruction is a box result; use " + (builder ? "boxGrid" : "findVoidsBox"));
+    if (!cartesian && rec.geometry == otswap::Geometry::LightconeCartesian)
+      throw Error(fn + ": the reconstruction is a Cartesian lightcone result; use " +
                   (builder ? "lightconeGridFromCartesian" : "findVoidsLightconeFromCartesian") +
                   " with Cartesian randoms");
-    if (cartesian && !rec.mpsProfile.redshift.empty())
-      throw Error(fn + ": the reconstruction is a sky result (its mps profile is in redshift); use " +
+    if (cartesian && rec.geometry == otswap::Geometry::LightconeSky)
+      throw Error(fn + ": the reconstruction is a sky lightcone result; use " +
                   (builder ? "lightconeGrid" : "findVoidsLightcone") + " with sky randoms");
 
     const bool noProfile = rec.mpsProfile.redshift.empty() && rec.mpsProfile.distance.empty() &&
@@ -618,7 +618,7 @@ namespace {
                       num(v) + " (tracers and randoms span [" + num(lo) + ", " + num(hi) + "])");
         }
       }
-      record.geometry = otswap::Geometry::Lightcone;
+      record.geometry = entry.cartesian ? otswap::Geometry::LightconeCartesian : otswap::Geometry::LightconeSky;
       record.distanceMin = extent.distanceMin;
       record.distanceMax = extent.distanceMax;
       record.raMin = extent.raMin;
@@ -630,7 +630,7 @@ namespace {
       record.mpsProfile = mps;
     }
     else {
-      record.geometry = otswap::Geometry::Lightcone;
+      record.geometry = entry.cartesian ? otswap::Geometry::LightconeCartesian : otswap::Geometry::LightconeSky;
       record.distanceMin = grid->distanceMin;
       record.distanceMax = grid->distanceMax;
       record.raMin = grid->raMin;
@@ -728,7 +728,7 @@ namespace {
   bitvf::DivergenceGrid defining_fields (const bitvf::DivergenceGrid& cells)
   {
     bitvf::DivergenceGrid grid;
-    grid.geometry = otswap::Geometry::Lightcone;
+    grid.geometry = cells.geometry;
     grid.nCells = cells.nCells;
     grid.distanceMin = cells.distanceMin;
     grid.distanceMax = cells.distanceMax;
@@ -862,7 +862,7 @@ bitvf::Result bitvf::internal::runLightcone (const std::vector<double>* tracers,
   result.config.divergenceCellSize = lc.cells.cellSizeMps;
   result.nTracers = entry.nTracers;
   result.nRealizations = entry.nRealizations;
-  result.geometry = otswap::Geometry::Lightcone;
+  result.geometry = entry.cartesian ? otswap::Geometry::LightconeCartesian : otswap::Geometry::LightconeSky;
   result.ids = ids;
   result.voids = std::move(voids);
   result.overdense = std::move(overdense);

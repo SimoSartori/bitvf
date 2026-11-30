@@ -170,7 +170,7 @@ int main ()
                   "the divergence cell size is set for a search from a divergence", "cell size");
     throws_naming([&] { DivergenceGrid x = d; x.nCellsAxis[2] -= 1; findVoidsBoxFromDivergence(x, in.tracers, c); },
                   "findVoidsBoxFromDivergence: the divergence grid has ", "non-cubic");
-    throws_naming([&] { DivergenceGrid x = d; x.geometry = otswap::Geometry::Lightcone;
+    throws_naming([&] { DivergenceGrid x = d; x.geometry = otswap::Geometry::LightconeSky;
                         findVoidsBoxFromDivergence(x, in.tracers, c); },
                   "the divergence grid is not a box grid", "lightcone");
     throws_naming([&] { DivergenceGrid x = d; x.limits->upper[1] = x.limits->lower[1];

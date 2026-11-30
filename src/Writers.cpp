@@ -126,7 +126,7 @@ namespace {
       throw Error(writer + ": the result is malformed: it records no divergence cell size");
     if (result.config.nRealizationsMean == 0)
       throw Error(writer + ": the result is malformed: it records 0 realizations averaged");
-    if (result.geometry == otswap::Geometry::Lightcone && (result.maskNside < 1 || result.maskNside > kMaxNside))
+    if (result.geometry != otswap::Geometry::Box && (result.maskNside < 1 || result.maskNside > kMaxNside))
       throw Error(writer + ": the result is malformed: maskNside is " + std::to_string(result.maskNside) +
                   "; it must lie in [1, " + std::to_string(kMaxNside) + "]");
     if (result.periodic && (result.geometry != otswap::Geometry::Box || !result.limits))
@@ -139,7 +139,7 @@ namespace {
     const bitvf::Config& config = result.config;
     const bool inMps = config.smoothing.unit == bitvf::LengthUnit::Mps;
     const bool field = is_field(result);
-    const bool lightcone = result.geometry == otswap::Geometry::Lightcone;
+    const bool lightcone = result.geometry != otswap::Geometry::Box;
     std::vector<Keyword> k = {
       {"PRODUCT", product, "what the file holds"},
       {"BITVFV", bitvf::internal::version, "bitvf version"},
@@ -408,9 +408,9 @@ namespace {
     const std::size_t n = cat.nBasins;
     const std::size_t nt = field ? 0 : n;
     check_size(cat.centre.size(), 3 * n, name + ".centre", writer);
-    check_size(cat.centreSky.size(), result.geometry == otswap::Geometry::Lightcone ? 3 * n : 0,
+    check_size(cat.centreSky.size(), result.geometry != otswap::Geometry::Box ? 3 * n : 0,
                name + ".centreSky", writer);
-    check_size(cat.centreDistance.size(), result.geometry == otswap::Geometry::Lightcone ? n : 0,
+    check_size(cat.centreDistance.size(), result.geometry != otswap::Geometry::Box ? n : 0,
                name + ".centreDistance", writer);
     check_size(cat.radius.size(), n, name + ".radius", writer);
     check_size(cat.radiusExt.size(), n, name + ".radiusExt", writer);
@@ -424,7 +424,7 @@ namespace {
 
     std::vector<Source> sources = {
       integer("index", "row of the basin", [] (std::size_t b) { return (std::int64_t)b; })};
-    if (result.geometry == otswap::Geometry::Lightcone) {
+    if (result.geometry != otswap::Geometry::Box) {
       sources.push_back(real("centreRA", "right ascension of the centre, in degrees",
                              [&cat] (std::size_t b) { return cat.centreSky[3*b] * kDegrees; }));
       sources.push_back(real("centreDec", "declination of the centre, in degrees",
@@ -509,7 +509,7 @@ void bitvf::io::writeDivergence (const std::string& file, const Result& result)
   if (!result.divergence)
     throw Error("writeDivergence: the result holds no divergence grid; run the search with the divergence grid kept");
   check_result(result, "writeDivergence");
-  if (result.geometry == otswap::Geometry::Lightcone) {
+  if (result.geometry != otswap::Geometry::Box) {
     write_lightcone_divergence(file, result);
     return;
   }
@@ -657,7 +657,7 @@ void bitvf::io::writeGalaxies (const std::string& file, const Result& result)
   check_size(a.voidIndex.size(), n, "assignment.voidIndex", "writeGalaxies");
   check_size(a.overdenseIndex.size(), n, "assignment.overdenseIndex", "writeGalaxies");
   check_size(a.distance.size(), n, "assignment.distance", "writeGalaxies");
-  const bool lightcone = result.geometry == otswap::Geometry::Lightcone;
+  const bool lightcone = result.geometry != otswap::Geometry::Box;
   const bool distanceCut = std::isfinite(result.distanceCut.min) || std::isfinite(result.distanceCut.max);
   const bool boundedCut = distanceCut || std::isfinite(result.redshiftCut.min) ||
                           std::isfinite(result.redshiftCut.max);

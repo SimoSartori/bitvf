@@ -400,7 +400,7 @@ bitvf::internal::LightconeGrid bitvf::internal::lightcone_grid (const Divergence
     for (std::int64_t r = g.shellFirstRing[i]; r < g.shellFirstRing[i + 1]; ++r) ringShell[(std::size_t)r] = (std::int64_t)i;
 
   DivergenceGrid& cells = g.cells;
-  cells.geometry = otswap::Geometry::Lightcone;
+  cells.geometry = record.geometry;
   cells.nCells = (std::size_t)nCells;
   cells.distanceMin = record.distanceMin;
   cells.distanceMax = record.distanceMax;

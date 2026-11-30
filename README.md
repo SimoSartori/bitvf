@@ -87,9 +87,9 @@ the executable.
 ## Build from source
 
 Needs CMake 3.16 or later, GCC or Clang (C, and C++17) and cfitsio; OpenMP
-when found, from the same runtime family otswap was built with. otswap 0.4.x
-is used when installed, and 0.4.0 is fetched from GitHub
-otherwise, with meshsearch.
+when found, from the same runtime family otswap was built with. otswap 0.5.x
+is used when installed, and 0.5.0 is fetched from GitHub
+otherwise, with meshsearch 1.0.
 
 ```
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release

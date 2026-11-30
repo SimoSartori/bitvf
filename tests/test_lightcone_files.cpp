@@ -251,7 +251,7 @@ namespace {
 int main ()
 {
   const Result r = search();
-  check(r.geometry == otswap::Geometry::Lightcone && r.divergence && r.voids.nBasins > 0 && r.overdense.nBasins > 0 &&
+  check(r.geometry == otswap::Geometry::LightconeSky && r.divergence && r.voids.nBasins > 0 && r.overdense.nBasins > 0 &&
         r.divergence->nCells > 100 && r.divergence->nCells < 3000 && r.nRealizations == 1 &&
         r.divergence->nRealizations == 1 && r.divergence->nRealizations == r.nRealizations &&
         r.divergence->nRealizationsMean == 1 && r.redshiftCut.min == 0.26 && std::isinf(r.redshiftCut.max),
@@ -311,7 +311,7 @@ int main ()
     io::writeDivergence(file, r);
     const DivergenceGrid g = io::readDivergence(file);
     const DivergenceGrid& w = *r.divergence;
-    check(g.geometry == otswap::Geometry::Lightcone && g.nCells == w.nCells && g.nRealizations == 1 &&
+    check(g.geometry == otswap::Geometry::LightconeSky && g.nCells == w.nCells && g.nRealizations == 1 &&
           g.nRealizationsMean == 1, std::string("geometry and counts ") + format);
     check(same(g.distanceMin, w.distanceMin) && same(g.distanceMax, w.distanceMax) && same(g.cellSizeMps, w.cellSizeMps),
           std::string("distances and cell size, bit for bit ") + format);

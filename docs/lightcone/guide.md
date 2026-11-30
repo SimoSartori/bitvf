@@ -190,7 +190,9 @@ The search reads everything else from the reconstruction: the tracers,
 their displacements, the mps profile (in redshift, or in distance for a
 Cartesian reconstruction), the distance table when it has one, and the
 redshift cut (the distance cut for a Cartesian reconstruction). The randoms and the mask are given again, since the
-reconstruction does not keep them.
+reconstruction does not keep them. Each overload takes only a reconstruction
+of its own kind, as `otswap::Result::geometry` (Python `geometry`) records it:
+the sky ones `LightconeSky`, the Cartesian ones `LightconeCartesian`.
 
 The pipeline, {cpp:func}`bitvf::runLightcone` ({py:func}`bitvf.run_lightcone`),
 does both steps in one call, and adds the correction of redshift-space
