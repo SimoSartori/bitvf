@@ -651,7 +651,7 @@ int main ()
 
       auto keys = [&] (const std::string& product, const std::string& count, const std::size_t n) {
         std::vector<Key> k = {text("PRODUCT", product), text("BITVFV", internal::version),
-                              text("GEOMETRY", "lightcone"), text(count, std::to_string(n)),
+                              text("GEOMETRY", "lightcone_sky"), text(count, std::to_string(n)),
                               text("NREC", std::to_string(lc.nRealizations)),
                               text("NRECMEAN", std::to_string(lc.config.nRealizationsMean)),
                               number("SIGMA", lc.config.smoothing.sigma),

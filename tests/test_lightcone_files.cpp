@@ -461,7 +461,7 @@ int main ()
     cleanup();
 
     fresh();
-    check(edit(file, "GEOMETRY = lightcone", "GEOMETRY = box"), "GEOMETRY edited");
+    check(edit(file, "GEOMETRY = lightcone_sky", "GEOMETRY = box"), "GEOMETRY edited");
     throws_naming([&] { io::readDivergence(file); }, "keyword DISTMIN is present, which a box file does not hold",
                   "a lightcone keyword in a box file");
     cleanup();

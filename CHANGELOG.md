@@ -24,8 +24,14 @@
   `lightconeGridFromCartesian`, `runLightconeFromCartesian`); Python
   `geometry` returns `"lightcone_sky"` or `"lightcone_cartesian"`, never
   `"lightcone"`. Test a lightcone as "not a box".
-- bitvf's own files still write `GEOMETRY = lightcone` for both;
-  `readDivergence` reads a lightcone divergence file as `LightconeSky`.
+- bitvf's own files write `GEOMETRY` as otswap does: `box`,
+  `lightcone_sky` or `lightcone_cartesian`. `readDivergence` sets the grid's
+  geometry from it, and reads `GEOMETRY = lightcone` (bitvf 0.1) as
+  `lightcone_sky`.
+- A grid to reuse must have the geometry of the search (sky or Cartesian);
+  a grid of the other lightcone geometry is refused, in C++ and Python.
+- The `outsideCut` column of the galaxies file describes the distance cut for
+  a Cartesian search and the redshift cut for a sky one.
 - The sky and Cartesian overloads tell an `otswap::Result` apart by its
   `geometry`, no longer by the kind of its mps profile. otswap 0.5 reads a
   Cartesian displacement file written by otswap 0.4 as a sky result, which

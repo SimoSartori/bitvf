@@ -550,7 +550,7 @@ int main ()
       d.set("GEOMETRY", "lightcone");
       refused(d, read_divergence, "keyword BOXLIM is present, which a lightcone file does not hold", "divergence");
       d.set("GEOMETRY", "Box");
-      refused(d, read_divergence, ": GEOMETRY is 'Box'; it must be box or lightcone", "divergence");
+      refused(d, read_divergence, ": GEOMETRY is 'Box'; it must be box, lightcone_sky or lightcone_cartesian", "divergence");
     }
     {
       for (const char* key : {"NCELLS", "NRECMEAN", "CELLSIZE", "CELLSIDE", "LOWERY", "UPPERZ", "NCELLX"}) {

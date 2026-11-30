@@ -46,7 +46,7 @@
  *  - PRODUCT, what the file holds: voids, overdense_basins, divergence or
  *    galaxies;
  *  - BITVFV, the bitvf version that wrote it;
- *  - GEOMETRY, box or lightcone;
+ *  - GEOMETRY, box, lightcone_sky or lightcone_cartesian;
  *  - the row count: NBASINS (voids, overdense basins), NCELLS (divergence)
  *    or NOBJECTS (galaxies, the input tracers);
  *  - NREC, Result::nRealizations;
@@ -264,7 +264,8 @@ namespace bitvf::io {
    *  empty after findVoidsBoxFromDivergence); uncorrected (J), only when
    *  Result::uncorrected is not empty; outsideGrid (J), only when
    *  Result::outsideGrid is not empty; outsideCut (J), only when
-   *  Result::outsideCut is not empty.
+   *  Result::outsideCut is not empty (its description names the distance
+   *  cut for a Cartesian search and the redshift cut for a sky one).
    *  Keywords as listed in the file description, the row count NOBJECTS.
    *  ASCII: 9 significant digits.
    *
@@ -297,9 +298,9 @@ namespace bitvf::io {
    *  findVoidsBox as grid; the per-search fields are records, which a
    *  search reusing the grid does not read.
    *
-   *  A lightcone file gives a lightcone grid of geometry LightconeSky,
-   *  since the file does not record whether the search was on sky or
-   *  Cartesian positions: the record (distances and
+   *  A lightcone file gives a lightcone grid of the geometry in its
+   *  GEOMETRY, LightconeSky or LightconeCartesian (a file with GEOMETRY
+   *  lightcone, as bitvf 0.1 wrote, gives LightconeSky): the record (distances and
    *  cellSizeMps bit for bit, the angles within the rounding of their
    *  conversion from degrees, so a tracer within rounding of a cell edge
    *  can change cell; a right-ascension range of at most 360 degrees is
@@ -316,7 +317,7 @@ namespace bitvf::io {
    *    holds anything but an integer: the message starts with "otswap: ",
    *    the otswap::Error nested;
    *  - if it has no PRODUCT keyword, its PRODUCT is not divergence, or
-   *    GEOMETRY is not box or lightcone; if a keyword of the other
+   *    GEOMETRY is not box, lightcone_sky or lightcone_cartesian; if a keyword of the other
    *    geometry is present (the box's MPS, CELLSIDE, LOWER*, UPPER*, NCELL*,
    *    BOXLIM, BOX*, PERIODIC; the lightcone's DISTMIN, DISTMAX, RAMIN,
    *    RAMAX, DECMIN, DECMAX);

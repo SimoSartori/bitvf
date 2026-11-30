@@ -52,7 +52,8 @@ followed, in a lightcone, by:
 | `NRANDUSE` | the randoms the search used: kept by the mask and the cut, and inside the grid |
 | `MASKNSID` | the NSIDE of the mask of the search |
 
-`GEOMETRY` is `lightcone`, for a search on sky or Cartesian positions. `CELLSIZE` is in units of mps(z), the mean
+`GEOMETRY` is `lightcone_sky` for a search on sky positions and `lightcone_cartesian` for one on Cartesian positions;
+a file with `GEOMETRY = lightcone`, as bitvf 0.1 wrote, reads as `lightcone_sky`. `CELLSIZE` is in units of mps(z), the mean
 particle separation at the redshift of each shell, or of mps(d), at the
 distance of each shell, for a profile in distance; the profile itself is in
 the divergence file.
@@ -154,7 +155,7 @@ comes last:
 |---|---|---|
 | `inMask` | J | 0 on an unobserved pixel of the mask, skipped |
 | `inCut` | J | 0 outside the redshift cut, or the distance cut of a search from Cartesian positions, skipped; only when the cut has a finite bound |
-| `outsideCut` | J | 1 when moved outside the cut by the correction, excluded; only in the real-space pass of a run with correction |
+| `outsideCut` | J | 1 when moved outside the cut by the correction (the distance cut of a Cartesian search, the redshift cut of a sky one), excluded; only in the real-space pass of a run with correction |
 
 A tracer both on an unobserved pixel and outside the cut has 0 in both
 flags. A tracer that starts in a masked cell keeps that cell in `cellIndex`
@@ -172,13 +173,13 @@ fields, the counts, the basin indices and `masked`. The distances and
 `CELLSIZE` read back bit for bit; the angles equal those of the grid
 written up to the rounding of their conversion from degrees, so a tracer
 within rounding of a right-ascension or declination edge can change cell.
-The limits of the cells are not read. The file does not record whether the
-search was on sky or Cartesian positions, so the grid read has the geometry
-`LightconeSky` (Python `"lightcone_sky"`). In Python, `angle_unit` (`"deg"` or
+The limits of the cells are not read. The grid read has the geometry of
+`GEOMETRY`, `LightconeSky` or `LightconeCartesian` (Python `"lightcone_sky"` or
+`"lightcone_cartesian"`). In Python, `angle_unit` (`"deg"` or
 `"rad"`) is required and sets the unit of the grid's angles.
 
-The grid can be reused by {cpp:func}`bitvf::findVoidsLightcone` or
-{cpp:func}`bitvf::findVoidsLightconeFromCartesian`, with the distance table
+The grid can be reused by {cpp:func}`bitvf::findVoidsLightcone` (a sky grid) or
+{cpp:func}`bitvf::findVoidsLightconeFromCartesian` (a Cartesian grid); a grid of the other geometry is refused. With the distance table
 of the search that wrote it, if it had one, to search other catalogues on
 the same cells; a grid with a profile in redshift needs a distance table.
 There is no search of a lightcone from a divergence file.

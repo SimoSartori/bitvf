@@ -143,7 +143,9 @@ namespace {
     std::vector<Keyword> k = {
       {"PRODUCT", product, "what the file holds"},
       {"BITVFV", bitvf::internal::version, "bitvf version"},
-      {"GEOMETRY", lightcone ? "lightcone" : "box", "geometry of the search"},
+      {"GEOMETRY", result.geometry == otswap::Geometry::Box ? "box"
+                                  : result.geometry == otswap::Geometry::LightconeCartesian ? "lightcone_cartesian"
+                                                                                           : "lightcone_sky", "geometry of the search"},
       {countName, std::to_string(count), countComment}};
     if (!field) {
       k.push_back({"NREC", std::to_string(result.nRealizations), "realizations"});
@@ -690,9 +692,9 @@ void bitvf::io::writeGalaxies (const std::string& file, const Result& result)
   if (!result.outsideGrid.empty())
     sources.push_back(flag("outsideGrid", "1 when outside the reused grid, excluded", result.outsideGrid));
   if (!result.outsideCut.empty())
-    sources.push_back(flag("outsideCut", result.mpsProfile.distance.empty()
-                                           ? "1 when moved outside the redshift cut, excluded"
-                                           : "1 when moved outside the distance cut, excluded", result.outsideCut));
+    sources.push_back(flag("outsideCut", result.geometry == otswap::Geometry::LightconeCartesian
+                                           ? "1 when moved outside the distance cut, excluded"
+                                           : "1 when moved outside the redshift cut, excluded", result.outsideCut));
 
   write_table(file, sources, n, kPrecision, keywords("galaxies", result, "NOBJECTS", n, "number of input tracers"));
 }
