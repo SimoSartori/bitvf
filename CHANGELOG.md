@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 — 2026-11-30
 
 ### Requirements
 
@@ -17,6 +17,9 @@
 
 ### What code calling bitvf must change
 
+- Change `find_package(bitvf 0.1 ...)` in your own CMake projects to
+  `find_package(bitvf 0.2 ...)`: before 1.0 a request for a minor version
+  accepts only that minor series.
 - `otswap::Geometry::Lightcone` no longer exists. bitvf's `Result::geometry`
   and `DivergenceGrid::geometry` are `otswap::Geometry::LightconeSky` for a
   search or grid of the sky overloads and `LightconeCartesian` for one of
