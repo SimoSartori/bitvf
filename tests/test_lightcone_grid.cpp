@@ -91,7 +91,7 @@ namespace {
     Built b;
     b.extent = internal::lightcone_extent(tracers, {}, {}, randoms, &table());
     DivergenceGrid record;
-    record.geometry = otswap::Geometry::Lightcone;
+    record.geometry = otswap::Geometry::LightconeSky;
     record.distanceMin = b.extent.distanceMin;
     record.distanceMax = b.extent.distanceMax;
     record.raMin = b.extent.raMin;
@@ -146,7 +146,7 @@ namespace {
   {
     otswap::Result rec;
     const std::size_t n = c.tracersSky.size() / 3;
-    rec.geometry = otswap::Geometry::Lightcone;
+    rec.geometry = otswap::Geometry::LightconeSky;
     rec.nObjects = n;
     rec.nRealizations = 1;
     rec.config.nRealizations = 1;
@@ -513,7 +513,7 @@ int main ()
   group("declination edges near 0 are exactly 0");
   {
     DivergenceGrid record;
-    record.geometry = otswap::Geometry::Lightcone;
+    record.geometry = otswap::Geometry::LightconeSky;
     record.distanceMin = 800.;
     record.distanceMax = 900.;
     record.raMin = 1.;
@@ -690,7 +690,7 @@ int main ()
     bad = rec;
     bad.geometry = otswap::Geometry::Box;
     throws_naming([&] { lightconeGrid(bad, c.randomsSky, full_mask()); },
-                  "lightconeGrid: the reconstruction is not a lightcone result; use boxGrid", "geometry");
+                  "lightconeGrid: the reconstruction is a box result; use boxGrid", "geometry");
     bad = rec;
     bad.mpsProfile = {};
     throws_naming([&] { lightconeGrid(bad, c.randomsSky, full_mask()); },

@@ -587,8 +587,8 @@ class DivergenceGrid:
     """
 
     @property
-    def geometry(self) -> Literal["box", "lightcone"]:
-        """The geometry of the grid."""
+    def geometry(self) -> Literal["box", "lightcone_sky", "lightcone_cartesian"]:
+        """The geometry of the grid, that of the search that made it."""
     @property
     def angle_unit(self) -> Optional[Literal["deg", "rad"]]:
         """The unit of the angle fields (``ra_min`` to ``dec_max``, the
@@ -922,8 +922,12 @@ class Result:
     """
 
     @property
-    def geometry(self) -> Literal["box", "lightcone"]:
-        """The geometry of the search."""
+    def geometry(self) -> Literal["box", "lightcone_sky", "lightcone_cartesian"]:
+        """The geometry of the search.
+
+        ``"lightcone_sky"`` for a search from sky positions,
+        ``"lightcone_cartesian"`` for one from Cartesian positions.
+        """
     @property
     def angle_unit(self) -> Optional[Literal["deg", "rad"]]:
         """The unit of the sky arrays, that of the call that made the
@@ -1749,7 +1753,7 @@ def find_voids_lightcone(*args, **kwargs):  # type: ignore[no-untyped-def]
     Returns
     -------
     Result
-        With ``Result.geometry`` ``"lightcone"`` and ``Result.angle_unit``
+        With ``Result.geometry`` ``"lightcone_sky"`` and ``Result.angle_unit``
         that of the call.
 
     Raises
@@ -1801,8 +1805,8 @@ def find_voids_lightcone_from_cartesian(*args, **kwargs):  # type: ignore[no-unt
     displacements, ids, distance table and, without ``grid``, the mps
     profile come from it; a tracer it flags outside the mask or the distance
     cut is skipped, and the randoms are cut by its distance cut. A result of
-    a reconstruction from sky positions (an mps profile in redshift) is
-    refused: use ``find_voids_lightcone``.
+    a reconstruction from sky positions (``otswap.Result.geometry``
+    ``"lightcone_sky"``) is refused: use ``find_voids_lightcone``.
 
     Parameters
     ----------
@@ -1835,7 +1839,8 @@ def find_voids_lightcone_from_cartesian(*args, **kwargs):  # type: ignore[no-unt
     Returns
     -------
     Result
-        As ``find_voids_lightcone``, with ``distance_cut`` set and
+        As ``find_voids_lightcone``, with ``geometry``
+        ``"lightcone_cartesian"``, ``distance_cut`` set and
         ``redshift_cut`` cutting nothing.
 
     Raises
@@ -1875,7 +1880,7 @@ def lightcone_grid_from_cartesian(*args, **kwargs):  # type: ignore[no-untyped-d
     Returns
     -------
     DivergenceGrid
-        With ``geometry`` ``"lightcone"``.
+        With ``geometry`` ``"lightcone_cartesian"``.
     """
 
 
@@ -1917,7 +1922,7 @@ def lightcone_grid(*args, **kwargs):  # type: ignore[no-untyped-def]
     Returns
     -------
     DivergenceGrid
-        With ``geometry`` ``"lightcone"``.
+        With ``geometry`` ``"lightcone_sky"``.
     """
 
 

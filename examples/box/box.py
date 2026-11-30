@@ -79,11 +79,10 @@ def main():
     # otswap writes the displacement of each tracer in each realization, with
     # the tracers, the box and the mean particle separation, and reads them
     # back. The file is the input of any later search, here and in the
-    # executable (displacement_file). The reader always asks for angle_unit;
-    # a box result has no angles, so "deg" and "rad" give the same result
+    # executable (displacement_file).
     displacement_file = output / "displacement_box.dat"
     otswap.io.write_displacement_complete(displacement_file, computed)
-    reconstruction = otswap.io.read_displacement_complete(displacement_file, angle_unit="deg")
+    reconstruction = otswap.io.read_displacement_complete(displacement_file)
 
     print("Written: output/displacement_box.dat")
 

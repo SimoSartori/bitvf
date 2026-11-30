@@ -7,7 +7,7 @@
 # PREFIX/omp, the OpenMP_ROOT of the build, at it. bitvf then links the
 # runtime that otswap loads, whichever architecture the build host has.
 #
-# The wheel is the newest otswap 0.4.x for that architecture, for the
+# The wheel is the newest otswap 0.5.x for that architecture, for the
 # CPython of the build.
 #
 # Usage: select_otswap_omp.sh PREFIX
@@ -32,7 +32,7 @@ args=()
 for p in "${platforms[@]}"; do args+=(--platform "$p"); done
 python -m pip download --quiet --no-deps --only-binary :all: "${args[@]}" \
   --implementation cp --python-version "${abi#cp}" --abi "$abi" \
-  --dest "$work" "otswap>=0.4,<0.5"
+  --dest "$work" "otswap>=0.5,<0.6"
 
 wheel=$(ls "$work"/otswap-*.whl)
 rm -rf "$dir"

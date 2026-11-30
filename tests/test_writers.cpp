@@ -624,7 +624,7 @@ int main ()
     const double cuts[5][2] = {{-kInf, kInf}, {0.2, kInf}, {-kInf, 0.9}, {0.2, 0.9}, {-kInf, kInf}};
     for (int variant = 0; variant < 5; ++variant) {
       Result lc = r;
-      lc.geometry = otswap::Geometry::Lightcone;
+      lc.geometry = otswap::Geometry::LightconeSky;
       lc.limits.reset();
       lc.mps = std::numeric_limits<double>::quiet_NaN();
       lc.divergence.reset();
@@ -708,7 +708,7 @@ int main ()
 
     for (const bool cartesian : {false, true}) {
       Result lc = r;
-      lc.geometry = otswap::Geometry::Lightcone;
+      lc.geometry = cartesian ? otswap::Geometry::LightconeCartesian : otswap::Geometry::LightconeSky;
       lc.limits.reset();
       lc.maskNside = 16;
       lc.assignment->inBox.clear();
@@ -729,7 +729,7 @@ int main ()
     }
 
     Result lc = r;
-    lc.geometry = otswap::Geometry::Lightcone;
+    lc.geometry = otswap::Geometry::LightconeSky;
     lc.assignment->inBox.clear();
     lc.assignment->inMask.assign(kN + kOut, 1);
     for (BasinCatalog* c : {&lc.voids, &lc.overdense}) {
@@ -764,7 +764,7 @@ int main ()
   group("errors of the writers, each before the file is opened");
   {
     Result lightcone = r;
-    lightcone.geometry = otswap::Geometry::Lightcone;
+    lightcone.geometry = otswap::Geometry::LightconeSky;
 
     auto malformed = [&r] (auto&& change, auto write, const std::string& message, const std::string& what) {
       Result bad = r;

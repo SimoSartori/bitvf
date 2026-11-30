@@ -74,7 +74,7 @@ namespace {
     const std::vector<double> sky = objects(4000, 1);
     const internal::LightconeExtent e = internal::lightcone_extent(sky, {}, {}, {}, &table());
     DivergenceGrid record;
-    record.geometry = otswap::Geometry::Lightcone;
+    record.geometry = otswap::Geometry::LightconeSky;
     record.distanceMin = e.distanceMin;
     record.distanceMax = e.distanceMax;
     record.raMin = e.raMin;

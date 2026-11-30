@@ -326,7 +326,7 @@ int main ()
 
     otswap::RealSpaceCatalog real;
     real.nObjects = 6;
-    real.geometry = otswap::Geometry::Lightcone;
+    real.geometry = otswap::Geometry::LightconeSky;
     using S = otswap::CorrectionStatus;
     real.status = {S::Corrected, S::NoValidNeighbour, S::LeftOut, S::Corrected, S::MovedByNeighbours,
                    S::MovedByNeighbours};
@@ -627,7 +627,7 @@ int main ()
             r.counts.tracersOutsideCut == p.nOutsideCut && r.counts.tracersOutsideGrid == p.nOutsideGrid,
             "the counts are those of the second pass");
       check(r.counts.tracersUsed > 0 && r.counts.tracersUsed <= p.rows.size(), "the tracers used are among those chosen");
-      check(r.geometry == otswap::Geometry::Lightcone && r.voids.nBasins > 0 && r.distances, "a lightcone result");
+      check(r.geometry == otswap::Geometry::LightconeSky && r.voids.nBasins > 0 && r.distances, "a lightcone result");
       check(r.divergence && r.divergence->nCells == r.divergence->voidIndex.size(), "the divergence grid is kept");
 
       check(r.assignment && r.assignment->cellIndex.size() == 500 && r.assignment->voidIndex.size() == 500 &&

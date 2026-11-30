@@ -1436,7 +1436,7 @@ namespace bitvf {
    *    void can be found.
    *
    *  @return the voids and overdense basins, with Result::geometry
-   *  Lightcone, Result::mpsProfile the profile of the search (the grid's
+   *  LightconeSky, Result::mpsProfile the profile of the search (the grid's
    *  when one was given), Result::distances and Result::maskNside set.
    */
   Result findVoidsLightcone (const std::vector<double>& tracersSky,
@@ -1498,7 +1498,8 @@ namespace bitvf {
    *  no distance table is given; with a profile in redshift, if the
    *  tracers and randoms kept reach a distance outside the table
    *  @return as findVoidsLightcone from sky positions, with
-   *  Result::distanceCut set and Result::redshiftCut the default
+   *  Result::geometry LightconeCartesian, Result::distanceCut set and
+   *  Result::redshiftCut the default
    */
   Result findVoidsLightconeFromCartesian (const std::vector<double>& tracers,
                                           const std::vector<double>& displacement,
@@ -1529,7 +1530,7 @@ namespace bitvf {
    *  otswap::reconstructLightcone, or the mean of one read with
    *  otswap::io::readDisplacementMean (set Config::nRealizationsMean to
    *  the number averaged, so that bitvf's files record it). A result of a
-   *  Cartesian overload, recognised by its mps profile in distance, is
+   *  Cartesian overload (otswap::Result::geometry LightconeCartesian) is
    *  refused: use findVoidsLightconeFromCartesian.
    *
    *  @param randomsSky the randoms of the reconstruction, as in
@@ -1543,8 +1544,8 @@ namespace bitvf {
    *  @param grid a grid to reuse, or null, as in findVoidsLightcone. Its
    *  mps profile wins over the reconstruction's, which is then not read.
    *
-   *  @exception Error if the reconstruction is not a lightcone result, or
-   *  holds an mps profile in distance; if
+   *  @exception Error if the reconstruction is a box result or a Cartesian
+   *  lightcone result; if
    *  it lacks tracersSky, distances or, without a grid, its mps profile; if
    *  it is malformed: nObjects or nRealizations 0, an array of a size that
    *  does not match them, valid holding a value other than 0 and 1, ids
@@ -1577,16 +1578,16 @@ namespace bitvf {
    *
    *  @param reconstruction a lightcone result of a Cartesian overload of
    *  otswap::reconstructLightcone, with or without a distance table, or the
-   *  mean of one read with otswap::io::readDisplacementMean. A result with
-   *  an mps profile in redshift, from a sky overload, is refused: use
-   *  findVoidsLightcone. A result with no profile is taken as Cartesian.
+   *  mean of one read with otswap::io::readDisplacementMean. A result of a
+   *  sky overload (otswap::Result::geometry LightconeSky) is refused: use
+   *  findVoidsLightcone.
    *  @param randoms the Cartesian randoms of the reconstruction, 3 per
    *  random, as in findVoidsLightconeFromCartesian
    *  @param mask, config, grid as the sky overload from a reconstruction
    *  @exception Error as the sky overload from a reconstruction, with
    *  tracers in place of tracersSky and no distance table required, and
-   *  as findVoidsLightconeFromCartesian; if the reconstruction holds an
-   *  mps profile in redshift
+   *  as findVoidsLightconeFromCartesian; if the reconstruction is a sky
+   *  lightcone result
    *  @return as findVoidsLightconeFromCartesian; Result::distances shares
    *  the reconstruction's table, null without one
    */
@@ -1614,7 +1615,7 @@ namespace bitvf {
    *  Config::divergenceCellSize. Empty for the default,
    *  min(1, (20 / nRealizations)^(1/3)), nRealizations those of the
    *  reconstruction
-   *  @return the grid, with geometry lightcone
+   *  @return the grid, with geometry LightconeSky
    *  @exception Error on every case of the entry of the same overload of
    *  findVoidsLightcone, the checks of the displacements included,
    *  and of the grid's construction
@@ -1631,7 +1632,7 @@ namespace bitvf {
    *  @param reconstruction, randoms, mask as
    *  findVoidsLightconeFromCartesian from a reconstruction
    *  @param divergenceCellSize as lightconeGrid from a reconstruction
-   *  @return the grid, with geometry lightcone
+   *  @return the grid, with geometry LightconeCartesian
    *  @exception Error on every case of the entry of
    *  findVoidsLightconeFromCartesian from a reconstruction, the checks of
    *  the displacements included, and of the grid's construction
@@ -1650,7 +1651,7 @@ namespace bitvf {
    *  @param divergenceCellSize the cell size in units of mps; finite and
    *  positive. A reasonable starting value is min(1, (20 / R)^(1/3)), R
    *  the number of realizations the search will read.
-   *  @return the grid, with geometry lightcone
+   *  @return the grid, with geometry LightconeSky
    *  @exception Error on every case of the entry of findVoidsLightcone
    *  that does not concern displacements, ids or the configuration, and
    *  of the grid's construction
@@ -1668,7 +1669,7 @@ namespace bitvf {
    *  @param tracers, randoms, mask, mps, distances, distanceCut as
    *  findVoidsLightconeFromCartesian
    *  @param divergenceCellSize as lightconeGrid from sky positions
-   *  @return the grid, with geometry lightcone
+   *  @return the grid, with geometry LightconeCartesian
    *  @exception Error on every case of the entry of
    *  findVoidsLightconeFromCartesian that does not concern displacements,
    *  ids or the configuration, and of the grid's construction

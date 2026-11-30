@@ -263,7 +263,10 @@ bitvf::DivergenceGrid bitvf::boxGrid (const otswap::Result& reconstruction,
   const otswap::Result& rec = reconstruction;
 
   if (rec.geometry != otswap::Geometry::Box)
-    throw Error("boxGrid: the reconstruction is not a box result; use lightconeGrid");
+    throw Error(std::string("boxGrid: the reconstruction is a ") +
+                (rec.geometry == otswap::Geometry::LightconeCartesian ? "Cartesian lightcone result; use "
+                                                                       "lightconeGridFromCartesian"
+                                                                     : "sky lightcone result; use lightconeGrid"));
 
   if (rec.nRealizations == 0)
     throw Error("boxGrid: the reconstruction is malformed: it holds no realizations");

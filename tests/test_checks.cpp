@@ -453,7 +453,7 @@ int main ()
       throws_naming([&] { in.run(); }, text, what);
     };
 
-    with([] (DivergenceGrid& g) { g.geometry = otswap::Geometry::Lightcone; },
+    with([] (DivergenceGrid& g) { g.geometry = otswap::Geometry::LightconeSky; },
          "is not a box grid", "is not a box grid");
     with([] (DivergenceGrid& g) { g.cellSize = 0.; }, "has a cell size of", "has a cell size of");
     with([] (DivergenceGrid& g) { g.lower[0] = kNaN; }, "every bound must be finite", "every bound must be finite");
@@ -558,8 +558,11 @@ int main ()
 
     accepted([&] { findVoidsBox(in.reconstruction(), config); }, "a valid reconstruction");
 
-    with([] (otswap::Result& r) { r.geometry = otswap::Geometry::Lightcone; },
-         "findVoidsBox: the reconstruction is not a box result; use findVoidsLightcone", "not a box result");
+    with([] (otswap::Result& r) { r.geometry = otswap::Geometry::LightconeSky; },
+         "findVoidsBox: the reconstruction is a sky lightcone result; use findVoidsLightcone", "a sky result");
+    with([] (otswap::Result& r) { r.geometry = otswap::Geometry::LightconeCartesian; },
+         "findVoidsBox: the reconstruction is a Cartesian lightcone result; use findVoidsLightconeFromCartesian",
+         "a Cartesian result");
     with([] (otswap::Result& r) { r.nObjects = 0; }, "holds no objects", "no objects");
     with([] (otswap::Result& r) { r.nRealizations = 0; }, "holds no realizations",
          "no realizations");

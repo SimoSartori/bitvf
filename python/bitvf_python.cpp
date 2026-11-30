@@ -711,7 +711,7 @@ namespace {
   nb::object result_object (bitvf::Result&& r, const bool degrees = false)
   {
     r.config.log = &std::clog;
-    const bool lightcone = r.geometry == otswap::Geometry::Lightcone;
+    const bool lightcone = r.geometry != otswap::Geometry::Box;
     nb::object self = nb::cast(std::move(r), nb::rv_policy::move);
     if (lightcone) set_entry(self, degrees);
     return self;
@@ -720,7 +720,7 @@ namespace {
   /// A grid made by a call, with the unit of its call.
   nb::object grid_object (bitvf::DivergenceGrid&& g, const bool degrees)
   {
-    const bool lightcone = g.geometry == otswap::Geometry::Lightcone;
+    const bool lightcone = g.geometry != otswap::Geometry::Box;
     nb::object self = nb::cast(std::move(g), nb::rv_policy::move);
     if (lightcone) set_entry(self, degrees);
     return self;
@@ -732,7 +732,7 @@ namespace {
     if (r.zspaceVoids) r.zspaceVoids->config.log = &std::clog;
     if (r.reconstruction) r.reconstruction->config.log = &std::clog;
     if (r.zspaceReconstruction) r.zspaceReconstruction->config.log = &std::clog;
-    const bool lightcone = r.voids.geometry == otswap::Geometry::Lightcone;
+    const bool lightcone = r.voids.geometry != otswap::Geometry::Box;
     nb::object self = nb::cast(std::move(r), nb::rv_policy::move);
     if (lightcone) set_entry(self, degrees);
     return self;
@@ -765,7 +765,8 @@ namespace {
 
   nb::str geometry_name (const otswap::Geometry g)
   {
-    return nb::str(g == otswap::Geometry::Box ? "box" : "lightcone");
+    if (g == otswap::Geometry::Box) return nb::str("box");
+    return nb::str(g == otswap::Geometry::LightconeCartesian ? "lightcone_cartesian" : "lightcone_sky");
   }
 
   // ==========================================================================
@@ -1358,7 +1359,7 @@ NB_MODULE(_bitvf, m)
       "or from io.read_divergence, and can be passed back as grid. Every per-cell array of a box grid "
       "has shape (nx, ny, nz), n_cells_axis, C order: a[i, j, k] is the cell (i, j, k); (0,) when empty.")
     .def_prop_ro("geometry", [] (const bitvf::DivergenceGrid& g) { return geometry_name(g.geometry); },
-                 "\"box\" or \"lightcone\".")
+                 "\"box\", \"lightcone_sky\" or \"lightcone_cartesian\".")
     .def_prop_ro("angle_unit", [] (GridHandle self) -> nb::object {
         if (grid_of(self).geometry == otswap::Geometry::Box) return nb::none();
         return nb::str(degrees_of(self) ? "deg" : "rad");
@@ -1505,7 +1506,7 @@ NB_MODULE(_bitvf, m)
 
   nb::class_<bitvf::Result>(m, "Result", nb::is_weak_referenceable(), "Output of one void search. Read-only.")
     .def_prop_ro("geometry", [] (const bitvf::Result& r) { return geometry_name(r.geometry); },
-                 "\"box\" or \"lightcone\".")
+                 "\"box\", \"lightcone_sky\" or \"lightcone_cartesian\".")
     .def_prop_ro("angle_unit", [] (ResultHandle self) -> nb::object {
         if (result_of(self).geometry == otswap::Geometry::Box) return nb::none();
         return nb::str(degrees_of(self) ? "deg" : "rad");

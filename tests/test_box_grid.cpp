@@ -345,9 +345,11 @@ int main ()
       change(r);
       return r;
     };
-    throws_naming([&] { boxGrid(from([] (otswap::Result& r) { r.geometry = otswap::Geometry::Lightcone; })); },
-                  "boxGrid: the reconstruction is not a box result; use lightconeGrid",
-                  "boxGrid: the reconstruction is not a box result");
+    throws_naming([&] { boxGrid(from([] (otswap::Result& r) { r.geometry = otswap::Geometry::LightconeSky; })); },
+                  "boxGrid: the reconstruction is a sky lightcone result; use lightconeGrid", "a sky result");
+    throws_naming([&] { boxGrid(from([] (otswap::Result& r) { r.geometry = otswap::Geometry::LightconeCartesian; })); },
+                  "boxGrid: the reconstruction is a Cartesian lightcone result; use lightconeGridFromCartesian",
+                  "a Cartesian result");
     throws_naming([&] { boxGrid(from([] (otswap::Result& r) { r.nRealizations = 0; })); },
                   "boxGrid: the reconstruction is malformed: it holds no realizations", "boxGrid: the reconstruction is malformed: it holds no realizations");
     throws_naming([&] { boxGrid(from([] (otswap::Result& r) { r.box.reset(); })); },

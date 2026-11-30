@@ -4,13 +4,40 @@
 
 ### Requirements
 
-- Requires otswap 0.4 (and through it meshsearch 0.3); the Python package
-  depends on `otswap >= 0.4, < 0.5`.
+- Requires otswap 0.5 (and through it meshsearch 1.0); the Python package
+  depends on `otswap >= 0.5, < 0.6`. When no installed otswap 0.5 is found,
+  CMake fetches v0.5.0. A build directory configured for 0.1.0 keeps the
+  otswap and meshsearch tags in its cache: configure a new one, or pass
+  `-DBITVF_OTSWAP_TAG=v0.5.0 -DOTSWAP_MESHSEARCH_TAG=v1.0.0`.
 - The CMake build asks for Python 3.10 or later, as the package does.
-- otswap 0.4 has breaking changes of its own: read its changelog before
-  upgrading code that calls otswap directly. Programs and Python modules
-  built against bitvf 0.1.0 must be rebuilt, since several public structs
-  gain members.
+- otswap 0.4 and 0.5 have breaking changes of their own: read their
+  changelogs before upgrading code that calls otswap directly. Programs and
+  Python modules built against bitvf 0.1.0 must be rebuilt, since several
+  public structs gain members.
+
+### What code calling bitvf must change
+
+- `otswap::Geometry::Lightcone` no longer exists. bitvf's `Result::geometry`
+  and `DivergenceGrid::geometry` are `otswap::Geometry::LightconeSky` for a
+  search or grid of the sky overloads and `LightconeCartesian` for one of
+  the Cartesian overloads (`findVoidsLightconeFromCartesian`,
+  `lightconeGridFromCartesian`, `runLightconeFromCartesian`); Python
+  `geometry` returns `"lightcone_sky"` or `"lightcone_cartesian"`, never
+  `"lightcone"`. Test a lightcone as "not a box".
+- bitvf's own files still write `GEOMETRY = lightcone` for both;
+  `readDivergence` reads a lightcone divergence file as `LightconeSky`.
+- The sky and Cartesian overloads tell an `otswap::Result` apart by its
+  `geometry`, no longer by the kind of its mps profile. otswap 0.5 reads a
+  Cartesian displacement file written by otswap 0.4 as a sky result, which
+  the Cartesian overloads, and the executable with
+  `lightcone_input = cartesian`, then refuse: write such files again with
+  otswap 0.5.
+- In Python, `otswap.io.read_displacement_complete` and
+  `read_displacement_mean` take `angle_unit` only for a lightcone file, and
+  `otswap.Result.from_arrays` requires `geometry=`.
+- The error that refuses a reconstruction of the wrong geometry names it:
+  "the reconstruction is a box result", "a sky lightcone result" or "a
+  Cartesian lightcone result", with the function to use.
 
 ### Compatibility
 
@@ -42,8 +69,8 @@
 - New C++ `findVoidsLightconeFromCartesian` from an `otswap::Result` of a
   Cartesian reconstruction, and `lightconeGridFromCartesian` (arrays or
   result). The sky overloads refuse a Cartesian result.
-- Lightcone searches accept an mps profile in comoving distance, as otswap
-  0.4's Cartesian reconstructions measure it.
+- Lightcone searches accept an mps profile in comoving distance, as otswap's
+  Cartesian reconstructions measure it.
 - New `BasinCatalog::centreDistance` (Python `centre_distance`), the
   comoving distance of the centre from the observer, written as the column
   `centreDC` after `centreRed` in the lightcone void and overdense files.
@@ -103,7 +130,7 @@
   `RANDSEED`.
 - Box files write `PERIODIC = 1` for a periodic box, and `readDivergence`
   reads it.
-- Divergence files hold an mps profile in distance with otswap 0.4's names
+- Divergence files hold an mps profile in distance with otswap's names
   (column `distance`, keywords `DISTMIN`, `DISTMAX` in the profile part) and
   can be written without a distance table, `cellRed` then NaN; the reader
   accepts both kinds and refuses a profile part with both.
@@ -118,7 +145,7 @@
   accepted.
 - `periodic = true` runs a box pipeline in a periodic box, with `box_min`
   and `box_max`.
-- `mesh_cellsize` defaults to 3, as otswap 0.4's `Config::cellSize`
+- `mesh_cellsize` defaults to 3, as otswap's `Config::cellSize`
   (Python `cell_size`), which C++ and Python runs also take by default; the
   results do not change.
 - With `lightcone_input = cartesian`, `units`, `z_min` and `z_max` are

@@ -663,8 +663,8 @@ namespace {
         });
         if (mean && reconstruction.geometry == otswap::Geometry::Box && !reconstruction.box)
           throw bitvf::Error(run.inputFile + ": the file holds no box limits; write it with otswap 0.3 or later");
-        if (lightcone && reconstruction.geometry == otswap::Geometry::Lightcone) {
-          const bool cartesianFile = !reconstruction.mpsProfile.distance.empty();
+        if (lightcone && reconstruction.geometry != otswap::Geometry::Box) {
+          const bool cartesianFile = reconstruction.geometry == otswap::Geometry::LightconeCartesian;
           if (cartesianFile != switches.cartesian)
             p.fail(run.switches.inputKey,
                    std::string(cartesianFile ? "the file holds a reconstruction of Cartesian positions, but "

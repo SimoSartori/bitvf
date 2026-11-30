@@ -195,7 +195,7 @@ namespace {
               "UPPERX", "UPPERY", "UPPERZ", "CELLSIDE", "NCELLX", "NCELLY", "NCELLZ", "MPS", "PERIODIC"}, "lightcone");
 
     DivergenceGrid grid;
-    grid.geometry = otswap::Geometry::Lightcone;
+    grid.geometry = otswap::Geometry::LightconeSky;
     grid.nCells = (std::size_t)h.whole("NCELLS", kSize);
     grid.nRealizations = (unsigned)h.whole("NREC", kUnsigned);
     if (grid.nRealizations == 0) throw Error(file + ": NREC is 0; it must be at least 1");
