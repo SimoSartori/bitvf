@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.16)
 
-project(bitvf VERSION 0.1.0 LANGUAGES C CXX)
+project(bitvf VERSION 0.2.0 LANGUAGES C CXX)
 
 # PROJECT_IS_TOP_LEVEL needs CMake 3.21; this is the 3.16 equivalent, true
 # for a standalone build and false under add_subdirectory or FetchContent.
@@ -449,7 +449,7 @@ endif()
 # ---------------------------------------------------------------------------
 # Install and export
 #
-# find_package(bitvf 0.1 CONFIG) then bitvf::bitvf. Its dependencies are
+# find_package(bitvf 0.2 CONFIG) then bitvf::bitvf. Its dependencies are
 # found again on the consumer's machine by bitvfConfig.cmake: otswap 0.5.x,
 # which brings meshsearch and cfitsio, and OpenMP when bitvf
 # was built with it.
@@ -475,8 +475,8 @@ if (BITVF_INSTALL)
     ${CMAKE_CURRENT_BINARY_DIR}/bitvfConfig.cmake
     INSTALL_DESTINATION ${BITVF_CMAKE_DIR})
 
-  # Before 1.0 a minor release may change the interface, so a request for 0.1
-  # accepts any 0.1.x and nothing else.
+  # Before 1.0 a minor release may change the interface, so a request for 0.2
+  # accepts any 0.2.x and nothing else.
   write_basic_package_version_file(
     ${CMAKE_CURRENT_BINARY_DIR}/bitvfConfigVersion.cmake
     COMPATIBILITY SameMinorVersion)

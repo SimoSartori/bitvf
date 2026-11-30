@@ -15,7 +15,7 @@ cmake_minimum_required(VERSION 3.16)
 
 project(bitvf_example_field LANGUAGES CXX)
 
-find_package(bitvf 0.1 CONFIG REQUIRED)
+find_package(bitvf 0.2 CONFIG REQUIRED)
 
 add_executable(field field.cpp)
 target_link_libraries(field PRIVATE bitvf::bitvf)
